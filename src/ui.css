@@ -597,6 +597,14 @@
     }
     .actions {
       gap: 5px;
+      flex-shrink: 0;
+    }
+    .top {
+      gap: 10px;
+    }
+    #location,
+    #location span {
+      min-width: 0;
     }
     #location {
       padding: 8px 11px;
@@ -633,7 +641,7 @@
       display: flex;
     }
   }
-  @media (pointer: coarse) and (max-width: 720px) {
+  @media (pointer: coarse) and (max-width: 730px) {
     #hint {
       bottom: 80px;
       white-space: normal;
@@ -642,10 +650,13 @@
       max-width: 88vw;
       text-align: center;
     }
+    #travel[aria-pressed="true"] + #hint {
+      max-width: calc(100% - 116px);
+    }
   }
   @media (max-width: 430px) {
     #location small {
-      max-width: 105px;
+      max-width: 170px;
     }
     #location svg {
       display: none;

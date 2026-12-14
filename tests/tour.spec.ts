@@ -35,7 +35,11 @@ async function load(p: Page) {
   return errors
 }
 async function capture(page: Page, name: string) {
-  await page.screenshot({ path: test.info().outputPath(`${name}.jpg`), quality: 93 })
+  await page.screenshot({
+    path: test.info().outputPath(`${name}.jpg`),
+    quality: 93,
+    style: 'output{visibility:hidden}',
+  })
 }
 test('the road has textured aggregate without high-frequency glitter at walking height', async ({
   page,
@@ -273,6 +277,13 @@ test('small touch screen shows the map and flight controls without overflow', as
   await p.locator('#travel').tap()
   await expect(p.getByLabel('Ascend')).toBeVisible()
   await capture(p, 'phone')
+  const hint = await p.locator('#hint').boundingBox()
+  const arrows = await p.locator('#elevation').boundingBox()
+  if (!hint || !arrows) throw Error('Missing mobile flight guidance')
+  expect.soft(hint.x - arrows.x - arrows.width).toBeGreaterThanOrEqual(8)
+  expect
+    .soft(await p.locator('#street-name').evaluate((d) => d.scrollWidth - d.clientWidth))
+    .toBeLessThanOrEqual(1)
   await p.locator('#atlas-button').tap()
   await capture(p, 'phone-map')
   expect(await p.locator('#atlas').evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1)
