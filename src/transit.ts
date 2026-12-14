@@ -1,4 +1,4 @@
-import { Group, type Material, type Mesh } from 'three'
+import { type BufferAttribute, DynamicDrawUsage, Group, type Material, type Mesh } from 'three'
 import {
   distanceToSegment,
   extent,
@@ -10,6 +10,8 @@ import {
   type Walkable,
 } from './geo.ts'
 import { Batch, Surface as S, type Vec } from './mesh.ts'
+import { trafficPoses, type TrafficPose } from './traffic.ts'
+import type { Route } from './cycling.ts'
 
 const roadY = -0.12
 const dark = 0x17181b
@@ -87,9 +89,10 @@ function curb(ring: number[], x: number, z: number, dx: number, dz: number, widt
   return result
 }
 
-function parking(city: City, paving: Paving, walkable?: Walkable) {
+export function parkedCars(city: City, paving: Paving, walkable?: Walkable, cycling: number[][] = []) {
   const asphalt = index(paving.roads.map((p) => p[0]))
   const rails = index(paving.streetcar)
+  const tracks = index(cycling)
   const rng = random(575)
   const spaces: Car[] = []
   function place(x: number, z: number, dx: number, dz: number, width: number) {
@@ -125,6 +128,11 @@ function parking(city: City, paving: Paving, walkable?: Walkable) {
         if (!car) continue
         car.color = paint[Math.floor(rng() * paint.length)]
         car.wagon = rng() < 0.42
+        // The dark SUV parked beside the globe lamp at Roundhouse Park.
+        if (Math.hypot(car.x + 974.45, car.z - 751.86) < 0.5) {
+          car.color = 0x1a2020
+          car.wagon = true
+        }
         spaces.push(car)
       }
     }
@@ -142,13 +150,16 @@ function parking(city: City, paving: Paving, walkable?: Walkable) {
     car.wagon = z > 40 && z < 75
     spaces.push(car)
   }
-  if (walkable) for (const car of spaces) walkable.add(footprint(frame(car.x, car.z, car.angle)))
-  return spaces
+  const clear = spaces.filter(
+    ({ x, z }) => !tracks(x, z).some(([a, b, c, d]) => distanceToSegment(x, z, a, b, c, d) < 2),
+  )
+  if (walkable) for (const car of clear) walkable.add(footprint(frame(car.x, car.z, car.angle)))
+  return clear
 }
 
 // Face plates have axial normals. Closing a cylinder by tapering its wall
 // to zero would keep its radial normals and mirror the sky on the wheel.
-function plate(
+export function plate(
   b: Batch,
   p: Frame,
   side: number,
@@ -265,7 +276,7 @@ const shoulder: Vec[] = [
 ]
 const coarse = [0, 3, 5, 9, 11, 14].map((i) => shoulder[i])
 const crease = 0.82
-function coachwork(b: Batch, p: Frame, color: number, wagon: boolean, detail: boolean) {
+function coachwork(b: Batch, p: Frame, color: number, wagon: boolean, detail: boolean, taxi = false) {
   const half = detail ? shoulder : coarse
   const perimeter = half.concat(
     half
@@ -296,7 +307,21 @@ function coachwork(b: Batch, p: Frame, color: number, wagon: boolean, detail: bo
   // Crown the deck and bonnet, narrowing the highlight over the wings.
   const lanes = detail ? [1, 0.74, 0, -0.74, -1] : [1, -1]
   const cap = lanes.map((t) => half.map(([u, y, v]) => p(u, y + (1 - t * t) * 0.047 * v, t * v)))
-  surface(b, cap, color, S.car)
+  if (taxi) {
+    const bonnet = half.findIndex(([u]) => u > 1.2)
+    surface(
+      b,
+      cap.map((row) => row.slice(0, bonnet + 1)),
+      color,
+      S.car,
+    )
+    surface(
+      b,
+      cap.map((row) => row.slice(bonnet)),
+      0x00989e,
+      S.car,
+    )
+  } else surface(b, cap, color, S.car)
   const rear = wagon ? -1.949 : -1.806
   const back = wagon ? -1.708 : -0.923
   const roof = wagon ? 1.606 : 1.402
@@ -437,7 +462,16 @@ function coachwork(b: Batch, p: Frame, color: number, wagon: boolean, detail: bo
 }
 // Radiused wheel openings cover the sill behind each tyre. A different
 // finish on the brake disc, machined lip and spokes separates their depth.
-function roadWheel(b: Batch, p: Frame, side: number, u: number, wagon: boolean, detail: boolean) {
+type Wheel = { first: number; u: number; points: number[]; normals: number[] }
+function roadWheel(
+  b: Batch,
+  p: Frame,
+  side: number,
+  u: number,
+  wagon: boolean,
+  detail: boolean,
+  wheels?: Wheel[],
+) {
   const r = wagon ? 0.349 : 0.337
   const face = (v: number, radius: number, tint: number, k: number, n: number) =>
     plate(b, p, side, u, r, v, radius, tint, k, n)
@@ -471,6 +505,7 @@ function roadWheel(b: Batch, p: Frame, side: number, u: number, wagon: boolean, 
   face(0.957, r * 0.62, 0x292b2c, S.plain, 12)
   face(0.959, r * 0.443, 0x515052, S.metal, 10)
   const spokes = wagon ? 6 : 5
+  const first = b.coords.length
   for (let i = 0; i < spokes; i++) {
     const t = i * ((2 * Math.PI) / spokes)
     for (const s of [-1, 1]) {
@@ -485,13 +520,14 @@ function roadWheel(b: Batch, p: Frame, side: number, u: number, wagon: boolean, 
       )
     }
   }
+  wheels?.push({ first, u, points: b.coords.slice(first), normals: b.normals.slice(first) })
   face(0.983, 0.058, 0x7a7b7c, S.metal, 8)
   face(0.987, 0.032, 0x23262b, S.plain, 6)
 }
 
 // Layer the front intake and rear lamp assemblies over the curved bumper.
 // Local width runs to the viewer's left on the nose and right on the boot.
-function fascias(b: Batch, p: Frame, detail: boolean, serial: number) {
+function fascias(b: Batch, p: Frame, detail: boolean, serial: number, live = false) {
   for (const end of [-1, 1]) {
     const front = end === 1
     const profile = front ? shoulder.slice(-6).reverse() : shoulder.slice(0, 6)
@@ -546,7 +582,7 @@ function fascias(b: Batch, p: Frame, detail: boolean, serial: number) {
       panel(-0.284, 0.284, 0.421, 0.209, 0.021, 0x39383a)
       panel(-0.326, 0.326, 0.621, 0.024, 0.027, alloy, S.metal)
       panel(-0.475, 0.475, 0.188, 0.096, 0.016, 0x222223)
-      panel(-0.153, 0.153, 0.876, 0.019, 0.021, 0x8c1119, S.car)
+      panel(-0.153, 0.153, 0.876, 0.019, 0.021, 0x8c1119, live ? S.signal : S.car)
       panel(-0.051, 0.051, 0.736, 0.051, 0.023, alloy, S.metal)
     }
     for (const side of [-1, 1]) {
@@ -587,17 +623,17 @@ function fascias(b: Batch, p: Frame, detail: boolean, serial: number) {
           if (side > 0) b.quad(u, v, g, f, tint, k)
           else b.quad(v, u, f, g, tint, k)
         }
-        strip(0, 0.126, 0.022, lens, front ? S.metal : S.car)
+        strip(0, 0.126, 0.022, lens, live && !detail ? S.signal : front ? S.metal : S.car)
         if (detail) {
           strip(0.024, 0.067, 0.031, front ? 0x434b51 : 0x6f0d18, front ? S.darkGlass : S.car)
-          strip(0.011, 0.018, 0.037, led, S.metal)
-          strip(0.089, 0.014, 0.037, led, S.metal)
+          strip(0.011, 0.018, 0.037, led, live ? S.signal : S.metal)
+          strip(0.089, 0.014, 0.037, led, live ? S.signal : S.metal)
         }
       }
       if (!detail) continue
       if (front) {
-        band(0.444, 0.527, 0.605, 0.049, 0.044, 0xc8d5de, S.metal)
-        band(0.572, 0.621, 0.607, 0.048, 0.044, 0xe8e6d3, S.metal)
+        band(0.444, 0.527, 0.605, 0.049, 0.044, 0xc8d5de, live ? S.signal : S.metal)
+        band(0.572, 0.621, 0.607, 0.048, 0.044, 0xe8e6d3, live ? S.signal : S.metal)
         band(0.713, 0.742, 0.626, 0.053, 0.042, 0xed8522, S.car)
         band(0.56, 0.752, 0.295, 0.16, 0.031, 0x16191b)
         band(0.613, 0.726, 0.338, 0.043, 0.048, 0x99a6a9, S.metal)
@@ -657,7 +693,7 @@ function fascias(b: Batch, p: Frame, detail: boolean, serial: number) {
 }
 // Use the same world UVs as the road so the shaded area retains asphalt
 // grain. Fade to the original albedo beyond the tyres, without an alpha pass.
-function contactShadow(b: Batch, p: Frame, detail: boolean) {
+export function contactShadow(b: Batch, p: Frame, detail: boolean, concrete = false) {
   const lo = p(-2.096, 0.021, 0.813),
     hi = p(2.096, 0.021, 0.813)
   const inner = [lo, hi, p(2.096, 0.021, -0.813), p(-2.096, 0.021, -0.813)]
@@ -668,26 +704,222 @@ function contactShadow(b: Batch, p: Frame, detail: boolean) {
     p(-2.412, 0.021, -1.122),
   ]
   const start = b.coords.length
-  b.quad(inner[0], inner[1], inner[2], inner[3], 0x4a4642, S.asphalt)
+  const k = concrete ? S.concrete : S.asphalt
+  const scale = concrete ? 4.05 : 5.4
+  b.quad(inner[0], inner[1], inner[2], inner[3], 0x4a4642, k)
   if (detail) {
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
-      b.quad(outer[i], outer[j], inner[j], inner[i], 0x4a4642, S.asphalt)
-      b.colors.fill(1, b.colors.length - 12, b.colors.length - 6)
+      b.quad(outer[i], outer[j], inner[j], inner[i], 0x4a4642, k)
+      b.colors.fill(concrete ? 0.61 : 1, b.colors.length - 12, b.colors.length - 6)
     }
   }
   for (let i = start; i < b.coords.length; i += 3) {
-    b.tiles[i] = b.coords[i] / 5.4
-    b.tiles[i + 1] = -b.coords[i + 2] / 5.4
+    b.tiles[i] = b.coords[i] / scale
+    b.tiles[i + 1] = -b.coords[i + 2] / scale
   }
 }
 
-function motorcar(b: Batch, { x, z, angle, color, wagon }: Car, detail: boolean) {
+export function motorcar(
+  b: Batch,
+  { x, z, angle, color, wagon }: Car,
+  detail: boolean,
+  motion?: { wheels: Wheel[]; taxi: boolean; serial: number },
+) {
   const p = frame(x, z, angle)
-  coachwork(b, p, color, wagon, detail)
-  for (const s of [-1, 1]) for (const u of [-1.42, 1.429]) roadWheel(b, p, s, u, wagon, detail)
-  fascias(b, p, detail, Math.abs(Math.round(x * 4867 + z * 983)))
-  contactShadow(b, p, detail)
+  coachwork(b, p, color, wagon, detail, motion?.taxi)
+  for (const s of [-1, 1])
+    for (const u of [-1.42, 1.429]) roadWheel(b, p, s, u, wagon, detail, motion?.wheels)
+  fascias(b, p, detail, motion?.serial ?? Math.abs(Math.round(x * 4867 + z * 983)), !!motion)
+  // A moving car crosses the TTC rail and flange strips at -0.092/-0.099.
+  // Lift the contact patch just clear of them to prevent coincident faces.
+  const shadow: Frame = motion ? (u, y, v) => p(u, y + 0.012, v) : p
+  contactShadow(b, shadow, detail || !!motion)
+}
+
+// The orange Beck cars around St. Lawrence have a turquoise bonnet,
+// a small white roof sign with an amber cap and winged white door marks.
+function taxiDetails(b: Batch, detail: boolean) {
+  if (!detail) {
+    // Keep the entire fleet below 7k triangles even if every car is a cab.
+    for (const s of [-1, 1]) {
+      b.wall(-0.4, 0.14 * s, -0.19, 0.14 * s, roadY + 1.32, roadY + 1.488, 0xe5ac45, S.signal)
+      b.wall(
+        -0.296 + 0.104 * s,
+        -0.14,
+        -0.296 + 0.104 * s,
+        0.14,
+        roadY + 1.32,
+        roadY + 1.488,
+        0xe5ac45,
+        S.signal,
+      )
+    }
+    return
+  }
+  b.box(-0.296, roadY + 1.483, 0, 0.22, 0.135, 0.324, 0xe9efe9, S.car)
+  b.box(-0.296, roadY + 1.57, 0, 0.13, 0.058, 0.196, 0xee940b, S.signal)
+  b.box(-0.296, roadY + 1.455, 0, 0.241, 0.024, 0.355, 0x23282a)
+  const marks = [
+    // Three tapering wings, followed by B, e, c, k.
+    [0, 13, 14, 13],
+    [2, 9, 14, 9],
+    [6, 5, 14, 5],
+    [15, 2, 15, 14],
+    [15, 14, 21, 14],
+    [21, 14, 23, 12],
+    [23, 12, 23, 10],
+    [23, 10, 21, 8],
+    [15, 8, 21, 8],
+    [21, 8, 24, 6],
+    [24, 6, 24, 4],
+    [24, 4, 22, 2],
+    [15, 2, 22, 2],
+    [35, 2, 29, 2],
+    [29, 2, 27, 4],
+    [27, 4, 27, 8],
+    [27, 8, 29, 10],
+    [29, 10, 33, 10],
+    [33, 10, 35, 8],
+    [35, 8, 35, 6],
+    [35, 6, 27, 6],
+    [45, 2, 40, 2],
+    [40, 2, 38, 4],
+    [38, 4, 38, 8],
+    [38, 8, 40, 10],
+    [40, 10, 45, 10],
+    [48, 2, 48, 14],
+    [48, 6, 55, 11],
+    [50, 7, 55, 2],
+  ]
+  for (const s of [-1, 1]) {
+    const at = (u: number, v: number): Vec => [
+      s * (u - 27.5) * 0.012 - 0.777,
+      roadY + 0.53 + v * 0.012,
+      s * 0.929,
+    ]
+    for (const [u, v, x, y] of marks) {
+      const l = Math.hypot(x - u, y - v)
+      const dx = (x - u) / l,
+        dy = (y - v) / l
+      b.quad(
+        at(u - dx + dy, v - dy - dx),
+        at(x + dx + dy, y + dy - dx),
+        at(x + dx - dy, y + dy + dx),
+        at(u - dx - dy, v - dy + dx),
+        0xfaf6ec,
+      )
+    }
+  }
+}
+
+// Retain the same reflective body and window profiles as the parked
+// models. Only the hub spokes, live lamps and road UVs change per frame.
+function movingModel(material: Material, style: number, detail: boolean) {
+  const taxi = style === 0,
+    wagon = style === 2 || style === 4 || style === 7 || style === 9
+  const wheels: Wheel[] = []
+  const b = new Batch()
+  const color = taxi ? 0xe96312 : paint[style - 1]
+  motorcar(b, { x: 0, z: 0, angle: 0, color, wagon }, detail, { wheels, taxi, serial: 3148 + 1727 * style })
+  if (taxi) taxiDetails(b, detail)
+  const mesh = b.mesh(material)
+  mesh.name = taxi ? 'Beck taxi' : wagon ? 'Crossover' : 'Sedan'
+  const attribute = (key: string) => mesh.geometry.getAttribute(key) as BufferAttribute
+  const pos = attribute('position')
+  const normal = attribute('normal')
+  const tile = attribute('tile')
+  const ink = attribute('color')
+  const rear: number[] = []
+  let contact = 0
+  for (let i = 0; i < pos.count; i++) {
+    if (tile.getZ(i) === S.signal && pos.getX(i) < -1.8) rear.push(i)
+    if (tile.getZ(i) === S.asphalt && !contact) contact = i
+  }
+  for (const attr of [pos, normal, tile, ink]) attr.setUsage(DynamicDrawUsage)
+  let past = Infinity,
+    brakes: boolean | undefined
+  const radius = wagon ? 0.349 : 0.337
+  function update(car: TrafficPose) {
+    if (brakes !== car.braking) {
+      brakes = car.braking
+      for (const i of rear)
+        ink.setXYZ(i, brakes ? 0.93 : 0.194, brakes ? 0.014 : 0.005, brakes ? 0.006 : 0.003)
+      ink.needsUpdate = true
+    }
+    if (past === car.travel && mesh.position.x === car.x && mesh.position.z === car.z) return
+    past = car.travel
+    const scale = (1 + car.scale) * 0.5
+    mesh.scale.set(scale, scale, car.scale)
+    mesh.position.set(car.x, roadY * (1 - scale), car.z)
+    mesh.rotation.y = -car.angle
+    const c = Math.cos(car.angle),
+      s = Math.sin(car.angle)
+    // The contact quad samples asphalt in world space so the road grain
+    // stays still while a vehicle rolls over it.
+    for (let i = contact; i < contact + 20; i++) {
+      const u = pos.getX(i) * scale,
+        v = pos.getZ(i) * car.scale
+      tile.setXY(i, (car.x + c * u - s * v) / 5.4, -(car.z + s * u + c * v) / 5.4)
+    }
+    tile.clearUpdateRanges()
+    tile.addUpdateRange(contact * 3, 60)
+    tile.needsUpdate = true
+    if (!detail) return
+    const cos = Math.cos(car.travel / (scale * radius)),
+      sin = Math.sin(car.travel / (scale * radius))
+    pos.clearUpdateRanges()
+    normal.clearUpdateRanges()
+    for (const { first, u, points, normals } of wheels) {
+      for (let i = 0; i < points.length; i += 3) {
+        const x = points[i] - u,
+          y = points[i + 1] - roadY - radius
+        const nx = normals[i],
+          ny = normals[i + 1]
+        pos.setXY((i + first) / 3, u + cos * x + sin * y, roadY + radius + cos * y - sin * x)
+        normal.setXY((i + first) / 3, cos * nx + sin * ny, cos * ny - sin * nx)
+      }
+      pos.addUpdateRange(first, points.length)
+      normal.addUpdateRange(first, normals.length)
+    }
+    pos.needsUpdate = true
+    normal.needsUpdate = true
+  }
+  return { mesh, detail, update }
+}
+
+// Keep the nearest three complete. The rest use the low-poly shell,
+// with live lights and a soft contact shadow retained at both levels.
+function movingVehicles(material: Material) {
+  const group = new Group()
+  group.name = 'Moving traffic'
+  const models = new Map<number, ReturnType<typeof movingModel>>()
+  function update(t: number, x: number, z: number) {
+    const distance = (p: TrafficPose) => (p.x - x) ** 2 + (p.z - z) ** 2
+    const active = trafficPoses(t, x, z)
+      .sort((a, b) => distance(a) - distance(b))
+      .slice(0, 12)
+    const near = (i: number) => i < 3 && distance(active[i]) < 64 ** 2
+    for (const [id, model] of models) {
+      const i = active.findIndex((p) => p.id === id)
+      if (i !== -1 && near(i) === model.detail) continue
+      group.remove(model.mesh)
+      model.mesh.geometry.dispose()
+      models.delete(id)
+    }
+    for (let i = 0; i < active.length; i++) {
+      const p = active[i]
+      let model = models.get(p.id)
+      if (!model) {
+        model = movingModel(material, p.style, near(i))
+        group.add(model.mesh)
+        models.set(p.id, model)
+      }
+      model.update(p)
+    }
+    return active
+  }
+  return { group, update }
 }
 
 // Reserve one complete low-detail shell for every visible vehicle before
@@ -1104,10 +1336,31 @@ function route(paving: Paving) {
   return { position, travelled, start: times[123], half: times[Math.floor(length * 0.7)] }
 }
 
-export function createTransit(city: City, paving: Paving, material: Material, walkable?: Walkable) {
+export function cycleReservations(routes: Route[]) {
+  const cycling: number[][] = []
+  for (const [a, b, c, d, half, mode] of routes) {
+    if (mode === 'shared') continue
+    const w = (half - 1.1) / (Math.hypot(c - a, d - b) || 1)
+    for (const s of mode === 'double' || mode === 'single' ? [1] : [-1, 1]) {
+      const x = (b - d) * w * s,
+        z = (c - a) * w * s
+      cycling.push([a + x, b + z, c + x, d + z])
+    }
+  }
+  return cycling
+}
+
+export function createTransit(
+  city: City,
+  paving: Paving,
+  material: Material,
+  walkable?: Walkable,
+  routes: Route[] = [],
+) {
   const group = new Group()
   group.name = 'Toronto transit'
-  const cars = parking(city, paving, walkable)
+  const traffic = movingVehicles(material)
+  const cars = parkedCars(city, paving, walkable, cycleReservations(routes))
   const path = route(paving)
   const tram = lengths.map((_, i) => tramSection(i, material))
   const fleet = [tram, tram.map((m) => m.clone())]
@@ -1122,6 +1375,7 @@ export function createTransit(city: City, paving: Paving, material: Material, wa
   let lastX = Infinity,
     lastZ = Infinity
   function update(t: number, x: number, z: number) {
+    const moving = traffic.update(t, x, z)
     const moved = Math.hypot(x - lastX, z - lastZ)
     if (moved > 31 || (moved > 7 && coarseCars.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < 13 ** 2))) {
       lastX = x
@@ -1166,6 +1420,7 @@ export function createTransit(city: City, paving: Paving, material: Material, wa
         v = b
       }
     }
+    return moving
   }
-  return { group, update }
+  return { group, traffic: traffic.group, update }
 }

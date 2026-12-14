@@ -15,7 +15,6 @@ const wraps = [
   [-53.2, 62],
   [-43, 64.5],
   [-32.7, 57.5],
-  [-25.8, 45.2],
 ]
 
 function surface(b: Batch, canvas: HTMLCanvasElement, emission: number) {

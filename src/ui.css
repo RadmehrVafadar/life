@@ -534,7 +534,17 @@
       top: calc(var(--gap) + 74px);
     }
   }
-  #settings {
+  #construction {
+    accent-color: var(--amber);
+    width: 19px;
+    height: 19px;
+  }
+  #restoration {
+    cursor: pointer;
+    min-height: 32px;
+  }
+  #settings,
+  #restoration {
     font-size: 0.92rem;
     display: flex;
     align-items: center;

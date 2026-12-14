@@ -10,7 +10,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three'
-import type { Point } from './geo.ts'
+import { inside, type Point } from './geo.ts'
 import { Batch, Surface as S, type Vec } from './mesh.ts'
 
 // Local survey frames adapted from © OpenStreetMap contributors (ODbL).
@@ -38,6 +38,10 @@ function project(origin: typeof station, ring: number[]) {
 }
 
 const columns: Point[] = []
+const clock: Point = [-3.72, 10.1]
+const stationSides = [-1, 1]
+const stallCenters = stationSides.flatMap((side) => [9.9, 18.16].map((x) => x * side))
+const bannerPosts = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
 const benches: Point[] = [-44, -31, 39].flatMap((x) => [84, 109, 140, 156].map((z): Point => [x, z]))
 const bollards = Array.from({ length: 37 }, (_, i) => i - 18)
   .filter((i) => Math.abs(i) > 2)
@@ -63,7 +67,13 @@ export const civicFootprints = [
   ...[
     rect(0, -23.5, 230, 37),
     rect(0, -67, 226, 50),
-    rect(-18, 10, 1, 1),
+    rect(...clock, 1.13, 1.13),
+    ...stallCenters.map((x) => rect(x, 4.27, 7.93, 3.1)),
+    ...stationSides.flatMap((side) => [
+      rect(25.62 * side, 7.15, 1.13, 1.13),
+      ...[8.89, 14.13, 19.37].map((x) => rect(x * side, 10.87, 4.72, 1.06)),
+      ...[36.4, 40.65, 44.9].map((x) => rect(x * side, 14.03, 2.82, 0.86)),
+    ]),
     rect(-11.05, 0, 17.68, 0.14),
     rect(11.05, 0, 17.68, 0.14),
     ...[-1, 1].flatMap((s) => [rect(s * 108, -3.25, 14, 3.5), rect(s * 39, -1.86, 3, 6.66)]),
@@ -92,14 +102,41 @@ export function omitCivic(x: number, z: number, height: number) {
   return Math.abs(u) < 114 && v < 2 && v > -91 && height < 44
 }
 
+// Two large railway concourse outlines include the colonnade. Their centroids
+// lie outside the custom station. Cut just their north ends, keeping the rest
+// of the platforms, overpasses and concourse in the survey and in the bake.
+export function clipCivic(h: number, r: number[]) {
+  if (h !== 9.6 && h !== 16.4) return r
+  const c = Math.cos(station.angle),
+    s = Math.sin(station.angle)
+  if (!inside(r, station.x + 3 * s, station.z - 3 * c)) return r
+  // Clip against a single half-plane two metres behind the modelled wall,
+  // leaving clearance for any trim generated on the cut face.
+  const distance = (i: number) => (r[i + 1] - station.z) * c - (r[i] - station.x) * s + 7
+  const output: number[] = []
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const a = distance(j),
+      b = distance(i)
+    if (a < 0 !== b < 0) {
+      const t = a / (a - b)
+      output.push(r[j] + (r[i] - r[j]) * t, r[j + 1] + (r[i + 1] - r[j + 1]) * t)
+    }
+    if (b < 0) output.push(r[i], r[i + 1])
+  }
+  return output
+}
+
 function stationClock(b: Batch) {
-  const x = -18,
-    z = 10
+  const [x, z] = clock
   b.box(x, 0.28, z, 0.88, 0.56, 0.88, frame)
   b.rod([x, 0.56, z], [x, 3.6, z], 0.22, 0.14, frame, S.metal, 10)
   b.box(x, 4.27, z, 1.28, 1.46, 1.28, frame)
   b.box(x, 5.03, z, 1.48, 0.14, 1.48, bronze)
   b.rod([x, 5.08, z], [x, 5.64, z], 0.55, 0.07, frame, S.metal, 8)
+  for (const dir of [-1, 1]) {
+    b.rod([x + dir * 0.556, 5.063, z], [x + dir * 0.556, 5.37, z], 0.074, 0.028, bronze, S.metal, 6)
+    b.rod([x, 3.096, z], [x + dir * 0.511, 3.613, z], 0.06, 0.03, frame, S.metal, 5)
+  }
   for (let i = 0; i < 4; i++) {
     const a = (i * tau) / 4,
       c = Math.cos(a),
@@ -126,6 +163,133 @@ function stationClock(b: Batch) {
   }
 }
 
+// The forecourt was dressed for Union Summer in the August 2026 panorama.
+// Alternate green festival banners with original festival artwork. Reserve
+// the right edge for the stacked rail wayfinding signs and vendor canopies.
+function summerGraphics(ctx: CanvasRenderingContext2D) {
+  ctx.save()
+  const circle = (x: number, y: number, r: number, c: string) => {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, tau)
+    ctx.fillStyle = c
+    ctx.fill()
+  }
+  for (let i = 0; i < 5; i++) {
+    ctx.save()
+    ctx.translate(i * 307, 228)
+    ctx.beginPath()
+    ctx.rect(0, 0, 303, 790)
+    ctx.clip()
+    ctx.fillStyle = ['#45a245', '#27312b', '#ef9a28', '#203c47', '#ffd278'][i]
+    ctx.fillRect(0, 0, 303, 787)
+    for (const [x, y] of [
+      [-16, 101],
+      [322, 711],
+      [14, 771],
+      [277, 181],
+    ]) {
+      for (let j = 0; j < 6; j++) {
+        ctx.beginPath()
+        const a = (j * tau) / 6
+        ctx.ellipse(x + Math.cos(a) * 61, y + Math.sin(a) * 38, 56, 19, a, 0, tau)
+        ctx.fillStyle = ['#c9cf42', '#16714e', '#bcd647', '#f13c75'][j % 4]
+        ctx.fill()
+      }
+      circle(x, y, 31, '#f94c80')
+    }
+    if (i === 0) {
+      ctx.save()
+      ctx.translate(158, 443)
+      ctx.rotate(-Math.PI / 2)
+      ctx.fillStyle = '#fff'
+      ctx.font = 'bold 82px Arial'
+      ctx.fillText('Union Summer', 0, 0, 546)
+      ctx.font = 'bold 38px Arial'
+      ctx.fillText('Presented by TD', 0, 49, 475)
+      ctx.restore()
+    } else if (i === 1 || i === 3) {
+      // A guitar and a conga silhouette on opposite sides of the portico.
+      ctx.translate(144, 535)
+      ctx.rotate(i === 1 ? 0.221 : -0.239)
+      if (i === 1) {
+        ctx.fillStyle = '#c98036'
+        ctx.fillRect(-26, -416, 52, 416)
+        circle(0, -84, 108, '#d59539')
+        circle(0, 91, 147, '#ebb651')
+        circle(0, -11, 63, '#3b281e')
+        ctx.fillStyle = '#f7dec0'
+        for (let k = -2; k <= 2; k++) ctx.fillRect(k * 10, -409, 3, 556)
+      } else {
+        for (let j = -6; j <= 6; j++) {
+          ctx.fillStyle = j % 2 ? '#915021' : '#b66334'
+          ctx.fillRect(j * 23, -168, 25, 431)
+        }
+        for (const y of [-184, -156, 26, 176]) {
+          ctx.fillStyle = '#44271f'
+          ctx.fillRect(-152, y, 306, 17)
+        }
+        ctx.fillStyle = '#fde4bd'
+        ctx.beginPath()
+        ctx.ellipse(0, -180, 146, 37, 0, 0, tau)
+        ctx.fill()
+      }
+    } else {
+      for (const [x, y, r] of [
+        [18, 307, 117],
+        [223, 509, 137],
+        [34, 717, 115],
+      ]) {
+        circle(x, y, r, '#fff5d0')
+        circle(x, y, r - 14, i === 2 ? '#f36720' : '#71a340')
+        for (let j = 0; j < 9; j++) {
+          const a = (j * tau) / 9
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x + Math.cos(a) * (r - 12), y + Math.sin(a) * (r - 12))
+          ctx.strokeStyle = '#fce8af'
+          ctx.lineWidth = 6
+          ctx.stroke()
+        }
+      }
+    }
+    ctx.restore()
+    ctx.fillStyle = '#f8f8f3'
+    ctx.fillRect(i * 307, 228, 303, 86)
+    ctx.fillStyle = '#36424c'
+    ctx.font = 'bold 32px Arial'
+    ctx.fillText('Union', i * 307 + 88, 282)
+    ctx.fillStyle = '#268143'
+    ctx.fillRect(i * 307 + 193, 240, 78, 58)
+    ctx.fillStyle = '#fff'
+    ctx.font = 'bold 39px Arial'
+    ctx.fillText('TD', i * 307 + 231, 284)
+  }
+  ctx.fillStyle = '#393c40'
+  ctx.fillRect(1536, 228, 246, 790)
+  for (const [i, [name, col]] of [
+    ['VIA', '#ffc526'],
+    ['GO', '#77b33d'],
+    ['UP', '#edeade'],
+    ['TTC', '#ed3436'],
+  ].entries()) {
+    ctx.fillStyle = col
+    ctx.font = 'bold italic 81px Arial'
+    ctx.fillText(name, 1659, 348 + i * 193, 199)
+    ctx.fillStyle = '#deded8'
+    ctx.fillRect(1536, 415 + i * 193, 246, 6)
+  }
+  ctx.translate(1812, 624)
+  ctx.rotate(-Math.PI / 2)
+  for (const [j, text] of ['Union Summer', 'WICKED CARIB', 'Union', 'Information'].entries()) {
+    ctx.fillStyle = j % 2 ? '#272724' : '#218044'
+    ctx.fillRect(-387, j * 57, 774, 54)
+    ctx.fillStyle = '#fff'
+    ctx.font = 'bold 46px Arial'
+    ctx.fillText(text, 0, j * 57 + 43, 727)
+  }
+  ctx.restore()
+}
+
 // One alpha-tested, local atlas for incised lettering and vertical banners.
 function stationSigns() {
   if (typeof document === 'undefined') return
@@ -135,7 +299,7 @@ function stationSigns() {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#453826'
+  ctx.fillStyle = '#74654f'
   ctx.font = 'bold 61px Georgia, serif'
   ctx.fillText('U N I O N    S T A T I O N', 1024, 87)
   ctx.font = '32px Georgia, serif'
@@ -153,33 +317,7 @@ function stationSigns() {
     for (const [j, text] of lines.entries())
       ctx.fillText(text.split('').join(' '), 180 + 1688 * i, 72 + 49 * j)
   }
-  const red = '#bc2226'
-  const leaf = new Path2D(
-    'M0 -94 L16 -61 32 -69 23 -22 55 -46 58 -31 82 -36 75 -9 88 -3 44 30 48 48 4 42 5 66 -5 66 -4 42 -48 48 -44 30 -88 -3 -75 -9 -82 -36 -58 -31 -55 -46 -23 -22 -32 -69 -16 -61 Z',
-  )
-  for (const [i, color] of [red, '#153e49', '#ede5cf'].entries()) {
-    ctx.fillStyle = color
-    ctx.fillRect(i * 384, 240, 384, 784)
-    ctx.save()
-    ctx.translate(i * 384 + 192, 441)
-    ctx.fillStyle = i === 2 ? red : '#f7f2e9'
-    ctx.fill(leaf)
-    ctx.font = 'bold 47px Georgia, serif'
-    ctx.fillText('UNION', 0, 185)
-    ctx.font = '26px Georgia, serif'
-    ctx.fillText('T O R O N T O', 0, 225)
-    ctx.fillRect(-100, 281, 200, 2)
-    ctx.fillText('1 9 2 7', 0, 341)
-    ctx.restore()
-  }
-  ctx.fillStyle = '#fffefa'
-  ctx.fillRect(1216, 256, 800, 400)
-  ctx.fillStyle = red
-  ctx.fillRect(1216, 256, 200, 400)
-  ctx.fillRect(1816, 256, 200, 400)
-  ctx.translate(1616, 467)
-  ctx.scale(1.8, 1.8)
-  ctx.fill(leaf)
+  summerGraphics(ctx)
   const b = new Batch()
   const decal = (
     x: number,
@@ -208,30 +346,45 @@ function stationSigns() {
     )
   }
   decal(0, 17.3, 1.04, 46, 4.7, 0, 0, 2048, 214)
-  for (const i of [-4, -3, -2, 2, 3, 4])
-    decal(i * 4.42, 7.45, -1.11, 2.78, 8.87, (Math.abs(i) - 2) * 384 + 3, 244, 378, 774)
-  for (const side of [-1, 1]) {
-    const wave = (t: number, y: number): Vec => [
-      side * 38 - 3.4 * t,
-      y - 0.48 * t + 0.12 * Math.sin(t * 9),
-      0.24 * Math.sin(11 * t),
-    ]
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10,
-        e = (i + 1) / 10
+  for (const i of bannerPosts) {
+    const panel = i % 2 === 0 ? [1, 2, 3, 4, 3][(i + 4) / 2] : 0
+    decal(i * 4.42, 7.509, -0.39, 2.074, 8.51, panel * 307 + 2, 230, 299, 781)
+  }
+  for (const side of stationSides) {
+    const x = side * 25.62
+    for (let j = 0; j < 4; j++) {
+      const a = (j * tau) / 4,
+        c = Math.cos(a),
+        s = Math.sin(a)
+      const vertex = (k: number, y: number): Vec => [x + 0.546 * s + c * k, y, 7.15 + 0.546 * c - s * k]
       b.quad(
-        wave(e, 24.3),
-        wave(a, 24.3),
-        wave(a, 26),
-        wave(e, 26),
+        vertex(-0.496, 1.301),
+        vertex(0.496, 1.301),
+        vertex(0.496, 5.464),
+        vertex(-0.496, 5.464),
         0xffffff,
         0,
-        80 / 2048,
-        398 / 1024,
-        (1216 + (1 - e) * 800) / 2048,
-        369 / 1024,
+        241 / 2048,
+        772 / 1024,
+        1538 / 2048,
+        22 / 1024,
       )
     }
+  }
+  for (const [i, x] of stallCenters.entries()) {
+    const row = [0, 2, 1, 3][i]
+    b.quad(
+      [x - 3.86, 3.175, 5.954],
+      [x - 3.86, 2.86, 5.954],
+      [x + 3.86, 2.86, 5.954],
+      [x + 3.86, 3.175, 5.954],
+      0xffffff,
+      0,
+      49 / 2048,
+      762 / 1024,
+      (1814 + row * 57) / 2048,
+      19 / 1024,
+    )
   }
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
@@ -244,14 +397,131 @@ function stationSigns() {
       2,
     ),
   )
-  sign.name = 'Union Station inscription and flags'
+  sign.name = 'Union Station inscription, transit pylons and Union Summer banners'
+  sign.userData.bake = false
   return sign
+}
+
+function sidePortal(b: Batch, x: number) {
+  const arc = (a: number, r: number): Vec => [x + r * Math.sin(a), 8.12 + r * Math.cos(a), -4.672]
+  b.wall(x - 3.36, -4.76, x + 3.36, -4.76, 0.06, 8.121, 0x1f2829, S.darkGlass)
+  for (let j = 0; j < 24; j++) {
+    const a = Math.PI * (j / 24 - 0.5),
+      t = Math.PI * ((j + 1) / 24 - 0.5)
+    const p = arc(a, 3.36),
+      q = arc(t, 3.36)
+    b.quad(p, [x, 8.12, -4.699], q, q, 0x242b2a, S.darkGlass)
+    b.quad(p, q, arc(t, 3.816), arc(a, 3.816), j % 2 ? limestone : 0xc6baa4)
+  }
+  for (let i = -8; i <= 8; i++) {
+    const u = i * 0.411
+    b.box(x + u, 5.51, -4.545, 0.071, 5.6, 0.117, frame, S.metal)
+    const h = Math.sqrt(3.36 ** 2 - u * u)
+    b.box(x + u, 8.125 + h / 2, -4.531, 0.069, h, 0.094, frame, S.metal)
+  }
+  for (const y of [2.77, 3.532, 5.07, 6.62, 8.161]) b.box(x, y, -4.523, 6.71, 0.104, 0.186, frame, S.metal)
+  for (let j = -2; j <= 2; j++) b.box(x + j * 1.294, 1.372, -4.461, 0.117, 2.73, 0.222, frame, S.metal)
+  b.box(x, 2.586, -4.542, 6.61, 0.44, 0.378, bronze, S.metal)
+  b.rod([x, 8.45, -2.695], [x, 13.207, -2.695], 0.028, 0.028, bronze, S.metal, 5)
+  b.rod([x, 7.598, -2.695], [x, 8.45, -2.695], 0.319, 0.319, 0xffdfac, S.lamp, 8)
+  for (const y of [7.525, 8.474]) b.box(x, y, -2.695, 0.733, 0.119, 0.733, frame, S.metal)
+  for (let k = 0; k < 4; k++) {
+    const u = x + (k - 1.5) * 3.579
+    const edge = (a: number, r: number): Vec => [u + Math.sin(a) * r, 14.73 + Math.cos(a) * r, 3.402]
+    for (let n = 0; n < 18; n++) {
+      const a = (n * tau) / 18,
+        q = ((n + 1) * tau) / 18
+      b.quad(edge(a, 0.316), edge(q, 0.316), edge(q, 0.532), edge(a, 0.532), n % 2 ? 0x908170 : 0x796b5a)
+    }
+  }
+}
+
+function summerPlaza(b: Batch) {
+  const dark = 0x252827
+  b.floor([rect(0, 4.006, 215, 17.61)], 0.027, 0xaea69b, S.paver, 1.3)
+  for (const side of stationSides) {
+    const x = side * 25.62,
+      z = 7.15
+    b.box(x, 2.766, z, 1.072, 5.532, 1.072, dark, S.metal)
+    b.box(x, 5.727, z, 0.983, 0.43, 0.983, 0xf0ede2, S.lamp)
+    for (let k = 0; k < 4; k++)
+      b.box(
+        x + 0.54 * (k % 2 ? 1 : -1),
+        3.031,
+        z + 0.54 * (k < 2 ? 1 : -1),
+        0.068,
+        6.062,
+        0.068,
+        dark,
+        S.metal,
+      )
+    for (const y of [0.124, 1.262, 2.318, 3.361, 4.411, 5.51, 5.746, 6.021])
+      b.box(x, y, z, 1.155, 0.066, 1.155, frame, S.metal)
+    for (const u of [36.4, 40.65, 44.9])
+      b.box(u * side, 0.274, 14.03, 2.82, 0.55, 0.86, u === 36.4 ? limestone : bronze)
+    // Cedar planters flank the forecourt entrance without closing the path.
+    for (const u of [8.89, 14.13, 19.37]) {
+      const x = u * side,
+        z = 10.87
+      b.box(x, 0.416, z, 4.72, 0.78, 1.058, 0x885d3e)
+      for (let k = 0; k < 6; k++)
+        b.box(x, 0.087 + k * 0.128, z + 0.53, 4.761, 0.109, 0.047, k % 2 ? 0xa97145 : 0xb68055)
+      b.box(x, 0.808, z, 4.762, 0.082, 1.087, 0xb48250)
+      b.box(x, 0.932, z, 4.572, 0.229, 0.864, 0x365327, S.turf)
+      for (let j = 0; j < 49; j++) {
+        const a = j * 2.398,
+          x0 = x + 2.191 * Math.sin(a),
+          z0 = z + 0.27 * Math.cos(3 * a)
+        const y = 0.923 + 0.557 * (0.46 + 0.54 * Math.cos(5 * a))
+        const p: Vec = [x0 + 0.264 * Math.sin(7 * a), y, z0 + 0.265 * Math.cos(a)]
+        b.quad(
+          [x0 - 0.143, 0.84, z0 - 0.069],
+          [x0 + 0.159, 0.841, z0 + 0.049],
+          p,
+          p,
+          j % 2 ? 0x5d7738 : 0x809134,
+        )
+      }
+    }
+  }
+  for (const x of stallCenters) {
+    b.box(x, 1.419, 2.747, 7.884, 2.821, 0.113, 0x472e22)
+    b.box(x, 3.058, 4.269, 7.94, 0.287, 3.333, 0x2e302d)
+    // Deep counters, service hatches and an independently lit soffit.
+    b.box(x, 1.63, 2.844, 6.78, 1.357, 0.1, 0x252726, S.darkGlass)
+    b.box(x, 0.563, 5.517, 7.74, 1.082, 0.452, 0x96623c)
+    b.box(x, 1.128, 5.542, 7.82, 0.095, 0.731, 0xd1b094)
+    for (let j = 0; j < 7; j++)
+      b.box(x, 0.12 + j * 0.141, 5.753, 7.74, 0.11, 0.039, j % 2 ? 0xb68556 : 0xad7846)
+    for (const dx of [-3.844, 0, 3.844]) {
+      b.box(x + dx, 1.473, 5.672, 0.122, 2.93, 0.121, 0x8a6241)
+      if (dx !== 0) b.box(x + dx, 1.454, 4.14, 0.121, 2.881, 2.79, 0x905b3a)
+    }
+    for (const dx of [-2.7, -0.891, 0.891, 2.7]) {
+      b.box(x + dx, 2.907, 4.968, 1.15, 0.048, 0.282, 0xffcf89, S.lamp)
+      b.box(x + dx, 1.318, 5.466, 0.481, 0.308, 0.293, 0x403933)
+      b.box(x + dx, 2.64, 5.506, 1.235, 0.472, 0.038, dark)
+      for (let k = 0; k < 5; k++)
+        b.wall(
+          x + dx - 0.452,
+          5.544,
+          x + dx + 0.437 - 0.09 * (k % 3),
+          5.544,
+          2.483 + k * 0.077,
+          2.499 + k * 0.077,
+          0xf8e4b4,
+        )
+    }
+  }
 }
 
 function union(detail: boolean) {
   const b = new Batch()
   b.box(0, 8.25, -23.5, 230, 16.5, 37, limestone)
-  b.wall(-115, -4.98, 115, -4.98, 0, 16.48, 0xffe9d2, S.stone, 46, 3.3)
+  // Cool limestone at either wing, much deeper occlusion inside the portico.
+  for (const side of stationSides)
+    b.wall(side * 77.5 - 37.5, -4.98, side * 77.5 + 37.5, -4.98, 0, 16.48, 0xffffff, S.stone, 22, 4.8)
+  b.wall(-40, -4.98, 40, -4.98, 0, 16.48, 0x9d9588, S.stone, 20, 4.1)
   b.box(0, 5.05, -67, 226, 10.1, 50, 0x908c82)
   b.box(0, 18, -26, 80, 16.5, 29, limestone)
   b.box(0, 19.2, -26, 81.2, 0.57, 30.2, ivory)
@@ -275,7 +545,7 @@ function union(detail: boolean) {
     b.wall(i * 4.5 - 1.38, -10.98, i * 4.5 + 1.38, -10.98, 20.1, 24.7, glass, S.darkGlass)
 
   b.box(0, 16.2, -5.3, 80, 6.1, 12.6, limestone)
-  b.wall(-39.95, 1.014, 39.95, 1.014, 13.25, 19.25, 0xffedd2, S.stone, 16, 1.2)
+  b.wall(-39.95, 1.014, 39.95, 1.014, 13.25, 19.25, 0xffffff, S.stone, 22, 1.5)
   for (const [height, w, d, h, col] of [
     [13.25, 80, 12.7, 0.4, ivory],
     [14.92, 80.5, 13.1, 0.31, bronze],
@@ -293,13 +563,41 @@ function union(detail: boolean) {
     b.box(side * 108, 17.81, -23, 15, 0.42, 44, ivory)
     b.box(side * 71, 15.81, -4.85, 61, 0.63, 1.15, ivory)
     b.box(side * 71, 15.36, -4.85, 61, 0.16, 0.69, bronze)
-    b.rod([side * 38, 19.5, 0], [side * 38, 26.35, 0], 0.075, 0.05, steelColor, S.metal)
+    if (detail) {
+      sidePortal(b, side * 32)
+      // Beaded oval cartouche either side of the railway inscription.
+      const oval = (a: number, r: number, z: number): Vec => [
+        side * 24.83 + r * Math.sin(a),
+        17.24 + 1.64 * r * Math.cos(a),
+        z,
+      ]
+      for (let n = 0; n < 28; n++) {
+        const a = (n * tau) / 28,
+          q = ((n + 1) * tau) / 28
+        b.quad(
+          oval(a, 0.52, 1.022),
+          oval(q, 0.52, 1.022),
+          oval(q, 0.67, 1.125),
+          oval(a, 0.67, 1.125),
+          0xb0a291,
+        )
+        b.quad(
+          oval(a, 0.67, 1.125),
+          oval(q, 0.67, 1.125),
+          oval(q, 0.83, 1.023),
+          oval(a, 0.83, 1.023),
+          n % 2 ? 0xb9aa92 : limestone,
+        )
+      }
+    }
     for (let i = 0; i < 13; i++) {
       const x = side * (43 + i * 4.57)
       for (let j = 0; j < 3; j++) {
         const bottom = 1.1 + j * 4.92,
           top = bottom + 3.61 - j * 0.36
-        b.wall(x - 1.1, -4.95, x + 1.1, -4.95, bottom, top, glass, S.darkGlass)
+        if (detail && (i + 2 * j + side) % 4 === 1) {
+          b.wall(x - 1.1, -4.95, x + 1.1, -4.95, bottom, top, 0x715e48, S.towerLight, 0, 0, 0.035)
+        } else b.wall(x - 1.1, -4.95, x + 1.1, -4.95, bottom, top, glass, S.darkGlass)
         if (detail) {
           b.box(x, bottom, -4.81, 2.51, 0.24, 0.66, ivory)
           b.box(x, (bottom + top) / 2, -4.87, 0.093, top - bottom, 0.19, bronze)
@@ -310,6 +608,7 @@ function union(detail: boolean) {
   }
   // 22 Roman Doric columns, including the return pairs under both projecting ends.
   for (const [x, z] of columns) {
+    const start = b.colors.length
     b.rod([x, 0, z], [x, 1.26, z], 1.01, 1.01, 0xa69681, 0, 8)
     b.rod([x, 1.26, z], [x, 12.36, z], 0.883, 0.781, limestone, 0, detail ? 16 : 8)
     b.box(x, 12.96, z, 2.13, 0.35, 2.13, ivory)
@@ -323,11 +622,31 @@ function union(detail: boolean) {
       }
       b.box(x, 1.24, z, 1.91, 0.075, 1.91, 0xc9b799)
       b.box(x, 12.81, z, 2.2, 0.069, 2.2, 0x988776)
+      // The 1.7 m shafts fall below the volume probe spacing. Approximate the
+      // sky occlusion towards the gallery, and the adjoining ceiling and base.
+      for (let i = start; i < b.colors.length; i += 3) {
+        const y = b.coords[i + 1]
+        const factor = (0.675 + 0.325 * b.normals[i + 2]) * (y < 0.3 || y > 12.44 ? 0.65 : 1)
+        for (let j = 0; j < 3; j++) b.colors[i + j] *= factor
+      }
     }
   }
   for (let i = -5; i <= 5; i++) {
     const x = i * 4.42
-    b.wall(x - 1.75, -4.92, x + 1.75, -4.92, 0.06, 11.64, glass, S.darkGlass)
+    // Warm light through the recessed entrance transoms after sunset.
+    b.wall(
+      x - 1.75,
+      -4.92,
+      x + 1.75,
+      -4.92,
+      0.06,
+      11.64,
+      i % 2 === 0 ? 0x725338 : 0x574536,
+      S.towerLight,
+      0,
+      0,
+      0.022,
+    )
     if (!detail) continue
     for (let j = -1; j <= 1; j++) b.box(x + j * 1.07, 5.78, -4.78, 0.104, 11.5, 0.22, frame, S.metal)
     for (let j = 0; j < 6; j++) b.box(x, 2.51 + 1.78 * j, -4.72, 3.6, 0.13, 0.31, bronze, S.metal)
@@ -339,11 +658,12 @@ function union(detail: boolean) {
       b.rod([x, 0, 14], [x, 0.92, 14], 0.12, 0.12, steelColor, S.metal, 8)
       b.rod([x, 0.92, 14], [x, 0.98, 14], 0.12, 0.08, ivory, S.metal, 8)
     }
-    for (const i of [-4, -3, -2, 2, 3, 4]) {
+    for (const i of bannerPosts) {
       const x = i * 4.42
-      for (const dx of [-1.2, 1.2])
-        b.rod([x + dx, 11.74, -1.14], [x + dx, 13.36, -1.14], 0.03, 0.03, frame, S.metal, 4)
-      b.box(x, 11.87, -1.14, 2.96, 0.093, 0.14, bronze, S.metal)
+      for (const dx of [-0.989, 0.989])
+        b.rod([x + dx, 11.74, -0.43], [x + dx, 13.36, -0.43], 0.03, 0.03, frame, S.metal, 4)
+      b.box(x, 11.781, -0.425, 2.184, 0.052, 0.084, bronze, S.metal)
+      b.box(x, 3.226, -0.425, 2.184, 0.041, 0.084, bronze, S.metal)
     }
     for (const side of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
@@ -354,6 +674,7 @@ function union(detail: boolean) {
       }
     }
     stationClock(b)
+    summerPlaza(b)
   }
   return b
 }

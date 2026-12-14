@@ -1,4 +1,5 @@
 import type { Paving, Point, Road } from './geo.ts'
+import { bremnerLamps } from './bremner.ts'
 import { distanceToSegment } from './geo.ts'
 import { Batch, Surface as S, type Vec } from './mesh.ts'
 
@@ -6,6 +7,81 @@ const iron = 0x302f32,
   aluminium = 0xadaaa1,
   yellow = 0xffae10
 const oldTown = (x: number, z: number) => x > -320 && x < 510 && z > -235 && z < 260
+
+export const globeHeight = 4.3
+export const bremnerGlobe = (x: number, z: number) =>
+  x < -910 && z > 730 && bremnerLamps.some(([a, b]) => a === x && b === z)
+
+function globe(b: Batch, x: number, z: number, close: boolean) {
+  const steel = 0x3b4141
+  const stem = (lo: number, hi: number, r: number, t: number) =>
+    b.rod([x, lo, z], [x, hi, z], r, t, steel, S.metal, close ? 10 : 6)
+  stem(-0.09, 0.86, 0.157, 0.125)
+  stem(0.84, 4.05, 0.089, 0.061)
+  if (close) {
+    stem(0, 0.072, 0.215, 0.203)
+    stem(0.073, 0.102, 0.192, 0.171)
+    stem(0.43, 0.46, 0.164, 0.164)
+    stem(0.79, 0.85, 0.16, 0.157)
+    stem(0.85, 0.94, 0.157, 0.091)
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5,
+        dx = Math.cos(a),
+        dz = Math.sin(a)
+      b.rod(
+        [x + 0.156 * dx, 0.11, z + 0.156 * dz],
+        [x + 0.136 * dx, 0.82, z + 0.136 * dz],
+        0.011,
+        0.011,
+        steel,
+        S.metal,
+        4,
+      )
+    }
+  }
+  stem(3.85, 4.02, 0.105, 0.129)
+  stem(4.02, 4.075, 0.128, 0.189)
+  for (let i = -3; i < 3; i++) {
+    const a = (i * Math.PI) / 6,
+      c = a + Math.PI / 6
+    b.rod(
+      [x, globeHeight + 0.301 * Math.sin(a), z],
+      [x, globeHeight + 0.301 * Math.sin(c), z],
+      0.293 * Math.cos(a),
+      0.293 * Math.cos(c),
+      0xfff2cf,
+      S.lamp,
+      close ? 12 : 7,
+    )
+  }
+  stem(4.366, 4.398, 0.316, 0.317)
+  stem(4.58, 4.62, 0.121, 0.035)
+  if (close)
+    for (const a of [-0.28, 1.29])
+      for (const side of [-1, 1]) {
+        const at = (r: number, y: number): Vec => [
+          x + side * r * Math.cos(a),
+          y,
+          z + side * r * Math.sin(a),
+        ]
+        b.rod(at(0.132, 4.03), at(0.261, 4.174), 0.024, 0.015, steel, S.metal, 5)
+        b.rod(at(0.261, 4.174), at(0.317, 4.38), 0.015, 0.016, steel, S.metal, 5)
+      }
+}
+
+export function alignPoles(poles: Paving['poles']) {
+  // On the current island the MAXIMUM / keep-right stack stands on the
+  // south kerb. The light and its offline emitter move with the mast.
+  const pole = poles.find(([x, z]) => x === -27.2 && z === 26.8)
+  if (pole) {
+    pole[0] = -25.7
+    pole[1] = 32.8
+  }
+}
+
+export function hasLantern(x: number, z: number, kind: Paving['poles'][number][2]) {
+  return kind !== 'signal' && !((x === -28.6 && z === 33.9) || (x === -25.8 && z === 45.2))
+}
 
 // Yaw of the signal face, distance along the arm, and arm bearing, in the XZ plane.
 // Church meets the two halves of Front at different angles here.
@@ -17,11 +93,9 @@ const intersection = new Map<string, number[]>([
   ['-36.7,14.2', [-108, 4.0, 165]],
   ['-45.9,9.3', [72, 2.8, 161]],
   ['-38.5,33.5', [-108, 4.5, -18]],
-  ['-28.6,33.9', [146, 3.9, 56]],
-  ['-53.2,62', [74, 4.8, -16]],
+  ['-53.2,62', [-106, 4.8, -16]],
   ['-43,64.5', [-106, 3.6, 164]],
   ['-32.7,57.5', [146, 4.7, -124]],
-  ['-25.8,45.2', [-105, 3.2, 164]],
 ])
 function point(x: number, z: number, angle: number, dist: number): Point {
   return [x + Math.cos(angle) * dist, z + Math.sin(angle) * dist]
@@ -159,52 +233,63 @@ function signal(b: Batch, x: number, z: number, angle: number, dist: number, arm
     }
   }
   if (!close) return
-  // Separate pedestrian box with metal rain hood and a luminous raised hand.
-  const post = point(x, z, arm, 0.32)
-  const hand = (u: number, h: number, v: number): Vec => [
-    post[0] + az * u + ax * v,
-    h,
-    post[1] - ax * u + az * v,
-  ]
-  const red = phase ? 39 : 34,
-    walk = red + 1
-  b.box(...hand(0, 2.83, -0.11), 0.445, 0.505, 0.245, 0xc58a23, S.metal, rotate)
-  b.box(...hand(0, 2.83, -0.231), 0.372, 0.416, 0.09, 0x514a40, S.metal, rotate)
-  for (const side of [-1, 1]) {
-    b.box(...hand(0.21 * side, 2.83, 0.121), 0.024, 0.455, 0.205, iron, 0, rotate)
-    b.box(...hand(0.215 * side, 2.83, -0.133), 0.023, 0.476, 0.13, 0x645844, S.metal, rotate)
-    for (const h of [2.625, 3.036])
-      b.box(...hand(0.228 * side, h, -0.12), 0.021, 0.034, 0.044, aluminium, S.metal, rotate)
-  }
-  for (const h of [2.594, 3.047]) b.box(...hand(0, h, -0.11), 0.47, 0.035, 0.27, 0x3f3f3f, S.metal, rotate)
-  for (let i = -3; i <= 3; i++)
-    b.box(...hand(i * 0.044, 2.83, -0.28), 0.012, 0.326, 0.008, 0x716552, S.metal, rotate)
-  b.rod([x, 2.83, z], hand(0, 2.83, -0.276), 0.057, 0.055, aluminium, S.metal)
-  b.box(...hand(0, 2.83, 0.021), 0.428, 0.462, 0.033, 0x1b1817, 0, rotate)
-  b.box(...hand(0, 3.07, 0.086), 0.484, 0.032, 0.275, 0x363330, 0, rotate)
-  b.box(...hand(0.066, 2.81, 0.042), 0.117, 0.127, 0.017, 0xf35124, red, rotate)
-  for (let j = 0; j < 4; j++)
-    b.box(
-      ...hand(0.016 + 0.033 * j, 2.91 - j * j * 0.002, 0.045),
-      0.018,
-      0.099,
-      0.016,
-      0xff4812,
-      red,
-      rotate,
+  pedestrianSignal(b, x, z, angle, arm, 0.369, phase)
+}
+
+// The top housing switches between a hand and a walking figure. Its lower
+// neighbour is a separately hooded LED timer. Both use the traffic clock.
+function pedestrianSignal(
+  b: Batch,
+  x: number,
+  z: number,
+  face: number,
+  arm: number,
+  length: number,
+  phase: boolean,
+) {
+  const ax = Math.cos(face),
+    az = Math.sin(face),
+    rotation = face - Math.PI / 2
+  const [px, pz] = point(x, z, arm, length)
+  const p = (u: number, h: number, d: number): Vec => [px + az * u + ax * d, h, pz - ax * u + az * d]
+  const mounted = length > 0.5
+  const top = mounted ? 3.35 : 3.137
+  if (mounted) {
+    const [mx, mz] = point(x, z, arm, length * 0.54)
+    b.rod([x, top + 0.021, z], [mx, top + 0.164, mz], 0.049, 0.037, aluminium, S.metal)
+    b.rod([mx, top + 0.164, mz], p(0, top + 0.245, -0.066), 0.037, 0.031, aluminium, S.metal)
+    b.rod(p(0, top + 0.245, -0.066), p(0, top + 0.183, -0.066), 0.049, 0.046, 0x785123, S.metal)
+  } else b.rod([x, top - 0.198, z], p(0, top - 0.198, -0.146), 0.049, 0.037, aluminium, S.metal)
+  for (let i = 0; i < 2; i++) {
+    const y = top - 0.405 * i
+    b.box(...p(0, y, -0.087), 0.368, 0.391, 0.179, 0xb97623, S.metal, rotation)
+    b.box(...p(0, y, -0.187), 0.314, 0.352, 0.033, 0x514b46, S.metal, rotation)
+    b.box(...p(0, y, 0.007), 0.357, 0.376, 0.021, 0x1c1916, 0, rotation)
+    b.box(...p(0, y + 0.192, 0.101), 0.393, 0.024, 0.224, 0x383738, S.metal, rotation)
+    for (const s of [-1, 1]) {
+      const l = p(s * 0.177, y - 0.165, 0.014),
+        r = p(s * 0.177, y - 0.145, 0.099)
+      const h = p(s * 0.177, y + 0.184, 0.211),
+        t = p(s * 0.177, y + 0.184, 0.014)
+      b.quad(l, r, h, t, 0x2a2523, S.metal)
+      b.quad(r, l, t, h, 0x3a3330, S.metal)
+      b.box(...p(s * 0.181, y + 0.055, -0.085), 0.021, 0.043, 0.096, aluminium, S.metal, rotation)
+    }
+    b.quad(
+      p(-0.162, y - 0.166, 0.019),
+      p(0.162, y - 0.166, 0.019),
+      p(0.162, y + 0.166, 0.019),
+      p(-0.162, y + 0.166, 0.019),
+      0xffffff,
+      (phase ? 39 : 34) + i,
     )
-  b.box(...hand(-0.009, 2.836, 0.046), 0.04, 0.048, 0.017, 0xff4411, red, rotate)
-  b.rod(hand(-0.103, 2.942, 0.052), hand(-0.103, 2.942, 0.058), 0.023, 0.001, 0xfbf7eb, walk, 9)
-  for (const [a, h, c, t] of [
-    [-0.103, 2.91, -0.076, 2.807],
-    [-0.076, 2.807, -0.135, 2.708],
-    [-0.076, 2.807, -0.031, 2.71],
-    [-0.107, 2.89, -0.154, 2.818],
-    [-0.091, 2.894, -0.035, 2.851],
-  ]) {
-    b.rod(hand(a, h, 0.055), hand(c, t, 0.055), 0.014, 0.014, 0xfff6e9, walk, 4)
   }
-  b.box(x + ax * 0.14, 1.14, z + az * 0.14, 0.155, 0.265, 0.1, 0xe9aa18, 0, rotate)
+  const post = (y: number, d: number): Vec => [x + ax * d, y, z + az * d]
+  b.box(...post(1.127, 0.157), 0.159, 0.272, 0.109, 0xe6a126, 0, rotation)
+  b.box(...post(1.129, 0.218), 0.136, 0.245, 0.024, 0x2e2925, S.metal, rotation)
+  b.rod(post(1.105, 0.231), post(1.105, 0.253), 0.056, 0.05, 0xbcb6a1, S.metal, 10)
+  b.rod(post(1.105, 0.253), post(1.105, 0.262), 0.05, 0, 0x666966, S.metal, 10)
+  b.box(...post(1.209, 0.232), 0.044, 0.017, 0.007, 0xff3923, 0, rotation)
 }
 
 export function* fixtures(
@@ -225,12 +310,20 @@ export function* fixtures(
     if (d > radius) continue
     const close = d < (low ? 35 : 59),
       historic = oldTown(x, z)
-    const light = kind !== 'signal',
+    if (bremnerGlobe(x, z)) {
+      globe(b, x, z, close)
+      lamps.push(x, globeHeight, z)
+      yield
+      continue
+    }
+    const island = x === -28.6 && z === 33.9,
+      mofer = x === -25.8 && z === 45.2
+    const light = hasLantern(x, z, kind),
       traffic = kind === 'both' || kind === 'signal'
     const [street, side] = bearing(x, z, local)
     const angle = street + (side * Math.PI) / 2
     const height = traffic ? 7.25 : historic ? 4.36 : kind === 'pedestrian' ? 4.8 : 8.65
-    const paint = historic && kind !== 'signal' ? iron : aluminium
+    const paint = historic && kind !== 'signal' && !island && !mofer ? iron : aluminium
     const radiusBase = traffic ? 0.142 : 0.101
     b.rod(
       [x, -0.18, z],
@@ -257,7 +350,7 @@ export function* fixtures(
       if (traffic) {
         for (const h of [3.18, 4.8, 5.02, 5.62, 5.98, 6.46, 6.65])
           b.rod([x, h, z], [x, h + 0.026, z], 0.128, 0.128, aluminium, S.metal, 8)
-        if (historic) b.rod([x, 0.927, z], [x, 2.46, z], 0.141, 0.129, 0xa32537, 0, 10)
+        if (historic && !mofer) b.rod([x, 0.927, z], [x, 2.46, z], 0.141, 0.129, 0xa32537, 0, 10)
       }
     }
     if (light) {
@@ -273,7 +366,14 @@ export function* fixtures(
         b.box(tx, height + 0.067, tz, 0.84, 0.033, 0.31, 0xfff1cc, S.lamp, angle)
       }
     }
-    if (traffic) {
+    if (x === 10 && z === 177.4) {
+      // The two bicycle-specific heads on this arm are part of the cycle track.
+      if (close) pedestrianSignal(b, x, z, 2.576, -2.135, 0.42, true)
+    } else if (mofer || island) {
+      const a = mofer ? -2.156 : 0.985
+      pedestrianSignal(b, x, z, a, mofer ? -0.586 : 2.555, 1.703, false)
+      if (mofer) b.box(x + 0.08, 3.78, z - 0.23, 0.331, 0.662, 0.252, 0x8c918d, S.metal, -0.586)
+    } else if (traffic) {
       const spec = intersection.get(`${x},${z}`)
       const [face, length, arm] = spec
         ? [(spec[0] * Math.PI) / 180, spec[1], (spec[2] * Math.PI) / 180]

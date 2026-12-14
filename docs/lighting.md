@@ -29,10 +29,17 @@ The reference direction matches the original late-afternoon bake.
 Dragging the sky updates direct light, shadow direction, haze, reflections, glass, window illumination, lamps and exposure.
 The shader attenuates the baked sunlight as the sun leaves its original direction.
 It approximates the remaining indirect illumination at other hours.
+At night, the eight nearest moving cars within 69 metres project headlight pools and brake light onto the asphalt.
+These shallow, depth-tested patches use the street texture in world coordinates and fade out near their edges.
+They share a single draw call and cannot light walls or pedestrians.
 
 Cinematic mode uses a half-float scene target when available, cached shadow maps, a projected planar reflection, paired depth samples for ambient occlusion, ray-marched light shafts and filmic tone mapping.
 Glass samples a local cube captured one face per frame.
 The immersive path draws directly in stereo with filtered sunlight, baked contact light, an analytic sky and small pre-rendered reflection cubes at the stops.
+Only the current stop's maps are kept in memory.
+The first stop has distinct day and night pairs for the scaffolded and exposed turret.
+Changing the scaffolding invalidates partially rendered desktop reflections and switches the headset cache to the matching set.
+The static irradiance field represents the permanent buildings, so the removable scaffolding does not change the baked diffuse light.
 Sky dragging uses the same solar model on every device.
 
 ## Tech
@@ -50,6 +57,7 @@ Startup uses the packaged light data and requires no native code in the browser.
 - [Irradiance](../src/irradiance.ts) and [contact lights](../src/contact.ts) decode and apply the bakes.
 - [Daylight](../src/day.ts) controls the solar arc, twilight and night transitions.
 - [Surfaces](../src/surfaces.ts), [reflections](../src/reflections.ts) and [film](../src/film.ts) render the scene.
+- [Vehicle lights](../src/headlamps.ts) orient the ground lighting using the same positions and brake states as the cars.
 - [Probe capture](../tools/probes.mjs) generates the small XR reflection maps from the local tour.
 
 ## Decisions and gotchas
@@ -61,7 +69,8 @@ The CN Tower lighting uses a chosen palette based on [night skyline photography]
 The civic letters take their colours from [the Toronto sign](https://commons.wikimedia.org/wiki/File:Toronto_Sign_(48667277893).jpg).
 
 Rebuild the light files after geometry changes.
-With Vite running, regenerate the seven pairs of reflection maps with `node tools/probes.mjs http://127.0.0.1:5177` using the actual dev server origin.
+With Vite running, regenerate all eight pairs of reflection maps with `node tools/probes.mjs http://127.0.0.1:5177` using the actual dev server origin.
+The generator excludes moving vehicles and pedestrians to avoid freezing traffic in the glass.
 
 ## Related
 

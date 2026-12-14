@@ -1,11 +1,59 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { LOD, Mesh, MeshStandardMaterial } from 'three'
-import { civicFootprints, createCivic, omitCivic } from '../src/civic.ts'
+import { LOD, Mesh, MeshStandardMaterial, Vector3 } from 'three'
+import { civicFootprints, clipCivic, createCivic, omitCivic } from '../src/civic.ts'
 import { createFinancial, financialFootprints } from '../src/financial.ts'
-import { inside, places } from '../src/geo.ts'
+import { type City, extent, inside, places } from '../src/geo.ts'
 import { createMarket, marketFootprints, omitMarket } from '../src/market.ts'
 import { Surface } from '../src/mesh.ts'
+
+test('The rail complex no longer inserts retail walls between the Union Station columns', () => {
+  const city: City = JSON.parse(readFileSync(new URL('../public/data/city.json', import.meta.url), 'utf8'))
+  const overlaps: number[] = []
+  for (const [h, raw] of city.buildings) {
+    const { x, z } = extent(raw)
+    if (omitCivic(x, z, h)) continue
+    const r = clipCivic(h, raw)
+    if (inside(raw, -598.05, 387.08)) {
+      overlaps.push(h)
+      assert.equal(inside(r, -598.05, 387.08), false, 'three metres inside the portico')
+      assert.equal(inside(r, -593.26, 403.39), true, 'back of the main hall')
+      assert.equal(clipCivic(h, r), r)
+      const { area, x, z } = extent(r)
+      assert.ok(area < 0 && area / extent(raw).area > 0.87)
+      assert.equal(omitCivic(x, z, h), false, 'do not erase the rear rail complex')
+      assert.ok(r.every(Number.isFinite))
+    } else assert.equal(raw, r)
+  }
+  assert.deepEqual(
+    overlaps.sort((a, b) => a - b),
+    [9.6, 16.4],
+  )
+})
+
+test('The Union forecourt keeps a clear central route between the stalls, clock and station doors', () => {
+  const station = createCivic(new MeshStandardMaterial()).children[0]
+  assert.ok(station instanceof LOD)
+  const blocked = (u: number, v: number) => {
+    const { x, z } = station.localToWorld(new Vector3(u, 0, v))
+    return civicFootprints.some((ring) => inside(ring, x, z, 0.29))
+  }
+  for (let z = -4; z <= 18; z += 0.25) {
+    for (const x of [-0.95, 0, 0.95]) assert.equal(blocked(x, z), false)
+  }
+  assert.ok(blocked(-3.72, 10.1), 'station clock')
+  for (const side of [-1, 1]) {
+    assert.ok(blocked(25.62 * side, 7.15), 'transit pylon')
+    assert.ok(blocked(9.9 * side, 4.27), 'service counter')
+    assert.ok(blocked(19.37 * side, 10.87), 'planter')
+  }
+  for (const [level, { object }] of station.levels.entries()) {
+    const mesh = object.children[0]
+    assert.ok(mesh instanceof Mesh)
+    assert.ok(mesh.geometry.index.count / 3 < (level === 0 ? 20000 : 1600))
+  }
+})
 
 test('The Toronto sign has separate illuminated faces on each letter and both end emblems', () => {
   const hall = createCivic(new MeshStandardMaterial()).children[1]

@@ -3,6 +3,7 @@ import { irradianceGLSL, loadIrradiance } from './irradiance.ts'
 import { daylight, defaultHour } from './day.ts'
 import { decodeContact } from './contact.ts'
 import { lakeNormals } from './water.ts'
+import { crossingGLSL } from './crossing.ts'
 
 export const sunVector = new T.Vector3(-0.808, 0.29, 0.588).normalize()
 
@@ -76,6 +77,7 @@ uniform sampler2D uRetail,uWind;
 uniform mat4 uMirrorView;
 uniform float uTime,uCheap,uReflect;
 varying vec3 vPos,vNormalW,vInk,vTile;
+${crossingGLSL}
 
 float hash(vec2 p) {
  vec3 p3=fract(vec3(p.xyx)*.1031);
@@ -138,17 +140,21 @@ void main(){
    if(kind==1.){
      // A thin film of binder takes the edge off isolated bright stones.
      // This soft compression keeps nearby aggregate visible at low sun.
-     albedo=albedo/(1.+max(vec3(0.),albedo-.067)*2.15);
+     albedo=albedo/(1.+max(vec3(0.),albedo-.067)*3.3);
      if(!distant){
        vec2 coarse=mat2(.8,.6,-.6,.8)*uv*1.46;
        albedo=mix(albedo,atlas(uStreet,coarse,0.)*vInk*(.77+.31*stain),.23);
+       // A second, wider footprint integrates the bright chips in the binder.
+       // Preserve the metre-scale repairs separately from the stone grain.
+       vec3 binder=vec3(.079,.077,.075)*(.72+.36*stain+.21*grit);
+       albedo=mix(albedo,binder*vInk,.37);
      }
      // Oil-dark aggregate with shallow wet spots. Break up their boundaries
      // with the measured texture and fine noise instead of a hard mask.
      float pool=distant?0.:noise2d(vec2(vPos.x*.41,vPos.z*.58))*.56+stain*.37+grit*.17;
      float scuff=distant?.5:noise2d(vPos.xz*12.);
      pool+=(scuff-.5)*.082+clamp(.08-base.r,-.12,.1)*.34;
-     wet=smoothstep(.59,.88,pool)*(1.-smoothstep(30.,94.,dist));
+     wet=smoothstep(.59,.88,pool)*(1.-smoothstep(30.,94.,dist))*vInk.g;
      rough=mix(.71,.24,wet);
      albedo*=1.-wet*.43;
      gloss=.011+wet*wet*mix(.026,.10,max(0.,uReflect));
@@ -180,7 +186,7 @@ void main(){
      float area=dx.x*dy.y-dx.y*dy.x;
      vec2 slope=vec2(dy.y,-dy.x)*dFdx(base.r)+vec2(-dx.y,dx.x)*dFdy(base.r);
      float footprint=max(length(dx),length(dy));
-     slope*=sign(area)*mix(.0045,.001,wet)/max(abs(area),.0000005);
+     slope*=sign(area)*mix(kind==1.?.0022:.0045,.001,wet)/max(abs(area),.0000005);
      slope*= (1.-smoothstep(.018,.108,footprint))/max(1.,length(slope)*9.);
      n=normalize(n-vec3(slope.x,.0,slope.y));
    }
@@ -191,7 +197,7 @@ void main(){
    float frame=kind<=6.?.34:.431;
    float pane=(1.-smoothstep(frame,frame+.025,p.x))*(1.-smoothstep(.30,.37,p.y));
    vec2 wall=vec2(dot(vPos.xz,vec2(.239,.714)),vPos.y);
-   float room=hash(floor(cell)+floor(wall.y*.154)*.174);
+   float room=hash(floor(cell)+floor(wall.y*.154)*.174+floor(dot(vPos.xz,n.xz)*.5));
    float metal=step(6.9,kind);
    albedo*=tex*mix(1.,.68+room*.66,pane)*(1.13+.13*metal);
    emit+=tex*vec3(1.,.75,.45)*pane*step(.60,room)*smoothstep(.06,.3,tex.r-tex.b)*1.5;
@@ -202,6 +208,36 @@ void main(){
    gloss=mix(.009+.022*metal,.053+.104*metal,pane);
    rough=mix(.75-.32*metal,.18,pane);
    ao*=.63+.37*smoothstep(0.,3.,vPos.y);
+ }else if(kind==48.||kind==49.){
+   // Clear transoms and recessed stone bays on street-facing ground floors.
+   // Parallax is limited to the glazed area inside the metal frames.
+   bool masonry=kind==49.;
+   float course=masonry?3.:2.;
+   float id=hash(vec2(floor(dot(vPos.xz,n.xz)*1.7),floor(uv.x)));
+   vec2 q=fract(uv);
+   float margin=masonry?.195:.031, sill=masonry?.238:.083;
+   vec2 pane=min(q,1.-q);
+   vec2 edge=vec2(pane.x-margin,min(q.y-sill,.884-q.y));
+   vec2 width=max(fwidth(uv),.002);
+   vec2 glass=smoothstep(-width*.5,width*.5,edge);
+   float bar=min(abs(q.y-.667),abs(q.x-.5));
+   float frame=smoothstep(.008,.012+max(width.x,width.y),bar);
+   float opening=glass.x*glass.y;
+   float mid=opening*frame;
+   vec2 at=vec2(uv.x/course,q.y)*vec2(.92,1.5);
+   vec3 cladding=atlas(uStreet,at,masonry?3.:1.);
+   vec3 interior=vec3(.038,.048,.052)*(.55+.6*id);
+   if(!distant){
+     vec2 off=vec2(dot(V,vec3(n.z,0.,-n.x)),V.y)*.22;
+     vec2 view=vec2(.17+.51*q.x+id*.11,.07+q.y*.78)-off;
+     interior=atlas(uRetail,view,floor(id*3.99))*.21;
+   }
+   float recess=smoothstep(-.041,.002,min(edge.x,edge.y));
+   albedo*=mix(mix(cladding*(masonry?.95:.66),vec3(.048),recess),interior,mid);
+   emit+=interior*mid*(.175+uLamps*step(.53,id)*1.09);
+   ao*=.38+.62*smoothstep(.025,.24,q.y);
+   gloss=mix(.016,.225,mid);
+   rough=mix(.77,.17,mid);
  }else if((kind>=9.&&kind<=12.)||(kind>=27.&&kind<=30.)){
    vec2 at=vec2(.003+fract(uv.x)*.994,(12.-kind)*.25+.002+clamp(uv.y,0.,1.)*.194);
    vec3 tex=textureGrad(uShops,at,dFdx(uv)*vec2(1.,.25),dFdy(uv)*vec2(1.,.25)).rgb;
@@ -209,7 +245,7 @@ void main(){
      at.y=(30.-kind)*.25+.004+clamp(uv.y,0.,1.)*.242;
      tex=textureGrad(uWindows,at,dFdx(uv)*vec2(1.,.25),dFdy(uv)*vec2(1.,.25)).rgb;
    }
-   float roomLight=.62+.59*hash(floor(uv)+floor(vPos.xz*.04));
+   float roomLight=.58+.55*hash(vec2(floor(dot(vPos.xz,n.xz)),kind));
    albedo*=tex*.78;
    emit+=tex*roomLight*(.13+.48*smoothstep(.04,.36,tex.r-tex.b)+uLamps*vec3(.48,.33,.23));
    rough=.3;gloss=.06;
@@ -223,13 +259,19 @@ void main(){
    gloss=kind==18.?.19:kind==22.?.27:.085;
  }else if(kind==15.||kind==19.){
    emit=albedo*(kind==19.?3.4:.20+5.*uLamps);
- }else if(kind>=31.&&kind<=40.){
+ }else if((kind>=31.&&kind<=40.)||(kind>=50.&&kind<=52.)){
    float t=mod(uTime+step(36.,kind)*22.+5.,44.);
-   float lamp=mod(kind-31.,5.);
-   float on=lamp==0.?step(21.,t):lamp==1.?step(18.,t)*(1.-step(21.,t)):lamp==2.?1.-step(18.,t):
-      lamp==3.?step(12.,t)*(t>=18.?1.:step(.46,fract(t*1.2))):1.-step(12.,t);
-   emit=albedo*on*3.3;
-   albedo*=.016;
+   float lamp=kind>=50.?kind-50.:mod(kind-31.,5.);
+   if(lamp>=3.){
+     emit=crossingLED(uv,t,lamp==4.)*3.55;
+     albedo=vec3(.007);
+     gloss=.014;rough=.57;
+   }else{
+     float on=lamp==0.?step(21.,t):lamp==1.?step(18.,t)*(1.-step(21.,t)):1.-step(18.,t);
+     emit=albedo*on*3.3;
+     if(kind>=50.)emit*=cycleLED(uv)*1.6;
+     albedo*=.016;
+   }
  }else if(kind>=41.&&kind<=44.){
    vec2 offset=vec2(dot(V,vec3(n.z,0.,-n.x)),V.y)*.16;
    vec3 interior=atlas(uRetail,uv*.67+.165-offset,kind-41.);

@@ -16,6 +16,7 @@ type Info = {
   triangles: number
   calls: number
   low: boolean
+  scaffold: boolean
   fps: number
   geometries: number
   hour: number
@@ -51,9 +52,9 @@ test('the road has textured aggregate without high-frequency glitter at walking 
   await page.keyboard.press('h')
   // Fixed 1200 x 750 camera. Sample the roadway below the crosswalk,
   // away from the passing streetcar, bench, metal grate and UI.
-  const width = 560,
-    height = 65
-  const patch = await page.screenshot({ clip: { x: 43, y: 628, width, height } })
+  const width = 300,
+    height = 46
+  const patch = await page.screenshot({ clip: { x: 43, y: 640, width, height } })
   const data = await sharp(patch).greyscale().raw().toBuffer()
   let difference = 0
   for (let i = width; i < data.length; i++) difference += Math.abs(data[i] - data[i - width])
@@ -63,10 +64,43 @@ test('the road has textured aggregate without high-frequency glitter at walking 
   expect(contrast).toBeLessThan(10)
   // Sunlight should pick out the raised edges of the foreground drain,
   // leaving the cast iron and the gaps between its bars readable.
-  const cover = await page.screenshot({ clip: { x: 336, y: 738, width: 28, height: 7 } })
+  const cover = await page.screenshot({ clip: { x: 528, y: 611, width: 28, height: 7 } })
   const levels = await sharp(cover).greyscale().raw().toBuffer()
+  const iron = levels.reduce((n, v) => n + v, 0) / levels.length
+  console.log('Drain average', iron)
   expect(levels.filter((v) => v > 240).length / levels.length).toBeLessThan(0.16)
   expect(Math.max(...levels) - Math.min(...levels)).toBeGreaterThan(10)
+  await page.keyboard.press('h')
+  await page.locator('#help').click()
+  await page.locator('#solar').fill('1320')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('h')
+  await expect.poll(async () => (await stats(page)).hour).toBe(22)
+  const dark = await page.screenshot({ clip: { x: 43, y: 640, width, height } })
+  const shadows = await sharp(dark).greyscale().raw().toBuffer()
+  let noise = 0
+  for (let i = width; i < shadows.length; i++) noise += Math.abs(shadows[i] - shadows[i - width])
+  noise /= shadows.length - width
+  console.log('Dark asphalt vertical pixel contrast', noise)
+  expect(noise).toBeLessThan(6)
+  expect(iron).toBeLessThan(175)
+  expect(errors).toEqual([])
+})
+test('exposing the original turret retains the viewing position and can be reversed', async ({ page }) => {
+  const errors = await load(page)
+  const initial = await stats(page)
+  expect(initial.scaffold).toBe(true)
+  await page.locator('#help').click()
+  await page.locator('#construction').uncheck()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stats(page)).scaffold).toBe(false)
+  const after = await stats(page)
+  expect([after.x, after.z, after.yaw]).toEqual([initial.x, initial.z, initial.yaw])
+  await capture(page, 'heritage')
+  await page.locator('#help').click()
+  await page.locator('#construction').check()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stats(page)).scaffold).toBe(true)
   expect(errors).toEqual([])
 })
 test('walk, fly and land, pan across the survey, jump to every landmark', async ({ page }) => {
@@ -224,7 +258,34 @@ test('Quest 3 emulation renders stereo, tracks head pose and uses both Touch con
     window.device.controllers.right?.updateButtonValue('b-button', 1)
   })
   await expect.poll(async () => (await stats(page)).x).toBeLessThan(-530)
-  console.log('Second XR view', await stats(page))
+  for (let i = 1; i < places.length; i++) {
+    if (i > 1) {
+      await page.evaluate(() => window.device.controllers.right?.updateButtonValue('b-button', 1))
+    }
+    const stop = places[i]
+    await expect
+      .poll(async () => {
+        const pose = await stats(page)
+        return Math.hypot(pose.x - stop.x, pose.z - stop.z)
+      })
+      .toBeLessThan(1.2)
+    await page.evaluate(() => window.device.controllers.right?.updateButtonValue('b-button', 0))
+    // Let the controller observe the release before advancing to the next stop.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const session = window.device.activeSession
+          if (!session) throw new Error('Lost immersive session')
+          session.requestAnimationFrame(() => session.requestAnimationFrame(() => resolve()))
+        }),
+    )
+    const landing = await stats(page)
+    console.log('Stereo', stop.label, landing.triangles, landing.calls)
+    expect(landing.low).toBe(true)
+    expect(landing.triangles).toBeGreaterThan(10000)
+    expect(landing.triangles).toBeLessThan(550000)
+    await capture(page, `xr-${i}`)
+  }
   const last = await stats(page)
   await page.evaluate(() => window.device.activeSession?.end())
   await expect(page.locator('.hud')).toBeVisible()

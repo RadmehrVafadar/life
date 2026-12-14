@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { MeshStandardMaterial, ShapeUtils, Vector2, Vector3 } from 'three'
-import { createCivic, omitCivic } from '../src/civic.ts'
+import { createCivic, omitCivic, clipCivic } from '../src/civic.ts'
 import { contactKey } from '../src/contact.ts'
 import { createCorner } from '../src/corner.ts'
 import { createRetail } from '../src/retail.ts'
@@ -16,6 +16,12 @@ import { createHarbour, omitHarbour } from '../src/harbour.ts'
 import { shopFronts } from '../src/shops.ts'
 import { createSkyline, omitSkyline } from '../src/skyline.ts'
 import { createWellington, omitWellington } from '../src/wellington.ts'
+import { createEast, omitEast } from '../src/east.ts'
+import { arcade, soffitHeight } from '../src/arcade.ts'
+import { alignPoles, bremnerGlobe, globeHeight, hasLantern } from '../src/fixtures.ts'
+import { createAquarium, omitAquarium } from '../src/aquarium.ts'
+import { createForecourt } from '../src/forecourt.ts'
+import { createEsplanade } from '../src/esplanade.ts'
 
 const sdk = process.env.EMBREE_ROOT
 if (!sdk) throw new Error('Set EMBREE_ROOT to the extracted Embree 4 SDK directory')
@@ -60,10 +66,24 @@ function polygon(rings, height, top, wall) {
   const points = contours.flat().map(({ x, y }) => [x, height, y])
   for (const [a, b, c] of faces) triangles.push(...points[a], ...points[b], ...points[c], ...top)
   if (!wall) return
+  const cut = arcade(height, rings[0])
+  if (cut && height === 20.5) {
+    polygon([cut.ceiling], soffitHeight, wall)
+    const q = cut.path
+    for (const k of [0, q.length - 4])
+      quad(
+        [q[k], 0, q[k + 1]],
+        [q[k], soffitHeight, q[k + 1]],
+        [q[k + 2], soffitHeight, q[k + 3]],
+        [q[k + 2], 0, q[k + 3]],
+        wall,
+      )
+  }
   for (let i = 0; i < points.length; i++) {
     const a = points[i]
     const b = points[(i + 1) % points.length]
-    quad(a, b, [b[0], 0, b[2]], [a[0], 0, a[2]], wall)
+    const y = cut && 2 * i >= cut.start && 2 * i < cut.end ? soffitHeight : 0
+    quad(a, b, [b[0], y, b[2]], [a[0], y, a[2]], wall)
   }
 }
 
@@ -98,7 +118,8 @@ for (const ring of parks) polygon([ring], 0.01, [0.11, 0.18, 0.06])
 for (const ring of water) polygon([ring], 0.015, [0.04, 0.07, 0.08])
 for (const rings of roads) polygon(rings, 0.02, [0.09, 0.085, 0.08])
 const flatiron = flatironFootprint.flat()
-for (const [height, ring] of buildings) {
+for (const [height, raw] of buildings) {
+  const ring = clipCivic(height, raw)
   const { x, z } = extent(ring)
   if (
     omitSkyline(x, z, height) ||
@@ -106,6 +127,8 @@ for (const [height, ring] of buildings) {
     omitMarket(x, z, height) ||
     omitHarbour(x, z, height) ||
     omitWellington(x, z, height) ||
+    omitEast(x, z, height) ||
+    omitAquarium(x, z, height) ||
     inside(flatiron, x, z, 1.6)
   )
     continue
@@ -139,6 +162,10 @@ landmark(createCivic(new MeshStandardMaterial()))
 landmark(createMarket(new MeshStandardMaterial()))
 landmark(createHarbour(new MeshStandardMaterial()))
 landmark(createWellington(new MeshStandardMaterial()))
+landmark(createEast(new MeshStandardMaterial()))
+landmark(createAquarium(new MeshStandardMaterial()))
+landmark(createForecourt(new MeshStandardMaterial()))
+landmark(createEsplanade(new MeshStandardMaterial()))
 const geometry = new Float32Array(triangles)
 if (!geometry.every(Number.isFinite)) throw new Error('Invalid triangle in scene')
 writeFileSync(input, geometry)
@@ -166,8 +193,13 @@ for (const [, , width, ring] of survey.roads) {
     }
   }
 }
+alignPoles(poles)
 for (const [x, z, kind] of poles) {
-  if (kind === 'signal') continue
+  if (!hasLantern(x, z, kind)) continue
+  if (bremnerGlobe(x, z)) {
+    emitters.push(x, globeHeight, z, 0, -1, 0, globeHeight * globeHeight * 0.92)
+    continue
+  }
   let best = Infinity,
     yaw = 0
   for (const [a, b, c, d] of edges.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? []) {

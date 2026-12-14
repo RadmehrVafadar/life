@@ -19,7 +19,16 @@ export function streetReflections(renderer: T.WebGLRenderer, scene: T.Scene, sta
   camera.updateCoordinateSystem()
   const u = state.uniforms
   const getProbe = createProbes()
-  let immersive = false
+  let immersive = false,
+    heritage = false
+  function setHeritage(enabled: boolean) {
+    if (heritage === enabled) return
+    heritage = enabled
+    // Drop all six faces, including any partial capture of the old street.
+    face = -1
+    u.uStreetView.value = null
+    u.uLocal.value = 0
+  }
   const position = new T.Vector3(),
     sun = new T.Vector3(),
     direction = new T.Vector3()
@@ -30,7 +39,7 @@ export function streetReflections(renderer: T.WebGLRenderer, scene: T.Scene, sta
     if (renderer.xr.isPresenting) {
       immersive = true
       face = -1
-      const probe = height < 49 ? getProbe(x, z, u.uDay.value) : undefined
+      const probe = height < 49 ? getProbe(x, z, u.uDay.value, heritage) : undefined
       u.uStreetView.value = probe?.texture ?? null
       u.uLocal.value = probe?.weight ?? 0
       if (probe) u.uProbeOrigin.value.copy(probe.origin)
@@ -90,5 +99,5 @@ export function streetReflections(renderer: T.WebGLRenderer, scene: T.Scene, sta
       face = -1
     }
   }
-  return update
+  return Object.assign(update, { setHeritage })
 }

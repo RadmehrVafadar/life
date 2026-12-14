@@ -43,7 +43,7 @@ async function start() {
   const controls = control(renderer, camera, world)
   const draw = createFilm(renderer, world.scene, camera, world.state)
   const reflect = streetReflections(renderer, world.scene, world.state)
-  const sound = soundscape()
+  const sound = soundscape(world.signals)
   const hud = el('.hud'),
     map = el<HTMLDialogElement>('#atlas'),
     help = el<HTMLDialogElement>('#guidance')
@@ -73,6 +73,15 @@ async function start() {
     compass = el('#rotor')
   const touch = matchMedia('(pointer:coarse)').matches
   let pose = controls.update(0)
+  const construction = el<HTMLInputElement>('#construction')
+  construction.checked = true
+  construction.onchange = () => {
+    world.setConstruction(construction.checked)
+    reflect.setHeritage(!construction.checked)
+    if (!pose.flying && world.walk.blocked(pose.x, pose.z)) {
+      controls.clearObstacle()
+    }
+  }
   let timer = 0,
     toast = 0
   let fps = 0,
@@ -92,7 +101,7 @@ async function start() {
     if (renderer.xr.isPresenting) return
     const aspect = innerWidth / innerHeight
     camera.aspect = aspect
-    camera.fov = aspect < 0.85 ? Math.min(88, 64 / aspect) : 58
+    camera.fov = aspect < 0.85 ? Math.min(88, 64 / aspect) : 64
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(
       Math.min(
@@ -239,7 +248,7 @@ async function start() {
     elapsed += dt
     pose = controls.update(dt, frame)
     world.step(elapsed, pose.x, pose.z, pose.height, low)
-    sound.step(pose)
+    sound.step(pose, elapsed)
     renderer.info.reset()
     reflect(elapsed, pose.x, pose.z, pose.height, world.clock.dragging)
     draw(low)
@@ -285,6 +294,7 @@ async function start() {
         y: +pose.height.toFixed(1),
         low,
         geometries: renderer.info.memory.geometries,
+        scaffold: world.scene.getObjectByName('Gooderham restoration, August 2026')?.visible,
         hour: +world.clock.hour.toFixed(3),
         yaw: +pose.yaw.toFixed(3),
         sun: +world.state.uniforms.uSun.value.y.toFixed(4),

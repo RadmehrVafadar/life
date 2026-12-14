@@ -1,0 +1,60 @@
+{
+  "attribution": "Contains information licensed under the Open Government Licence \u2013 Toronto.",
+  "licence": "https://open.toronto.ca/open-data-licence/",
+  "sources": [
+    {
+      "dataset": "https://open.toronto.ca/dataset/fire-hydrants/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/fbfcf7fa-1026-4b29-bff6-0765ca3f8a54/resource/cd55f67c-31c0-4400-8abd-fb239e55a119/download/fire-hydrants-data-4326.geojson",
+      "modified": "2026-11-24T18:21:16.336571",
+      "sha256": "352b469254494999e7516a5cf80d8a32866b54e500e17e4756d0414b093c6666"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-litter-receptacle/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/394435b5-e408-45f0-8ec7-43b14252d0a1/resource/faf7de61-da28-4270-9677-9f1495d58c2c/download/street-furniture-litter-receptacle-data-4326.geojson",
+      "modified": "2026-11-24T18:45:04.889612",
+      "sha256": "c5a5d208ad3cad1ca06cfa7b7720320ad9c50e93af7d40dbdf0197e2b4810c12"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-bench/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/20e06199-c6a6-4846-9a0c-2b6375283a0c/resource/269cae59-3ff0-4f42-880c-2554e76a2e95/download/street-furniture-bench-data-4326.geojson",
+      "modified": "2026-11-24T18:37:26.993017",
+      "sha256": "df91c4a7cbaf6aa8866a3903db05d14700cc0bffaec39175ca6ec74ba4de0c61"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-bicycle-parking/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/71e6c206-96e1-48f1-8f6f-0e804687e3be/resource/282ec79d-983e-4b4a-a8b6-e67574a1c6dd/download/street-furniture-bicycle-parking-data-4326.geojson",
+      "modified": "2026-12-12T03:05:50.730049",
+      "sha256": "0b946e085ef8df43df33de0e99126dba38bfb988249d09b2db0d06ab70a93e3f"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-information-pillar-wayfinding-structure/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/99b1f313-7df8-4327-a0c4-1ba9cd262238/resource/562714b6-8ee1-4fb9-844f-9db0ef9372fc/download/street-furniture-information-pillar-data-4326.geojson",
+      "modified": "2026-11-24T18:37:11.804044",
+      "sha256": "45011587cf853db08509e2db3d848e37d9c1f2edb6213a4ff04fe17d7c6267ae"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-transit-shelter/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/1db34737-ffad-489d-a590-9171d500d453/resource/e4bdd549-dc39-4a3e-85d9-fcac195b00d7/download/transit-shelter-data-4326.geojson",
+      "modified": "2026-11-24T18:45:50.083078",
+      "sha256": "3c017c4177d5539b41f91cf4e38345b70d58ba5a4732784486936906b9b8c78a"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-publication-structure/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/74f6369f-a987-4f83-bab1-df66bacc82d7/resource/767a0756-fea5-4f7b-8155-5abf24a4dbe7/download/publication-structure-data-4326.geojson",
+      "modified": "2026-11-24T18:45:31.769384",
+      "sha256": "e801478d0782d666b304864672f8cb81576acb5f5dd7048c3f194c22cd2f14ea"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/street-furniture-poster-structure/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/ccfdb139-b54f-44f9-a1d7-2dde870baaaa/resource/8adeb133-0f6f-4734-9223-a0d5854f0ca4/download/poster-structure-data-4326.geojson",
+      "modified": "2026-11-24T18:45:19.210430",
+      "sha256": "5e8c8cc31403b7b3a22f8a12a7dea3950da1b9d93b5069c4a5da720dbf980304"
+    },
+    {
+      "dataset": "https://open.toronto.ca/dataset/cycling-network/",
+      "resource": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/abbe5ee3-e249-4f86-a219-f0022eaddcc9/resource/023da9a2-8848-4e10-9cad-e7f9119cd874/download/cycling-network-4326.geojson",
+      "modified": "2026-11-16T19:15:46.973722",
+      "sha256": "dce7bff3d623274aa2c8250f80e1542e012b834e7f9a2acdb443a7736c6c683b"
+    }
+  ]
+}

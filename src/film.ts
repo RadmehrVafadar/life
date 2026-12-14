@@ -80,8 +80,11 @@ void main(){
  float l=dot(c,vec3(.2126,.7152,.0722));
  color*=mix(vec3(.96,1.,1.055),vec3(1.065,1.003,.935),smoothstep(.045,.55,l));
  color=film(color*exposure);
- gl_FragColor=vec4(clamp(color+grain*.009,0.,1.),1.);
+ gl_FragColor=vec4(clamp(color,0.,1.),1.);
  #include <colorspace_fragment>
+ // Dither in display values. A constant linear offset blows up in shadows
+ // when the display transform follows it.
+ gl_FragColor.rgb=clamp(gl_FragColor.rgb+grain*.006,0.,1.);
 }`
 
 export function createFilm(

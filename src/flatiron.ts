@@ -6,11 +6,11 @@ import { fireStair, patio, wellingtonStairs } from './flatiron/street.ts'
 // Each material already has a single indexed batch. Put the broader faces
 // first so distant instances skip small reveals, balusters and flowers while
 // retaining the complete near model in the same GPU buffers.
-const farCounts = new WeakMap<BufferGeometry, number>()
+const farCounts = new WeakMap<BufferGeometry, [number, number]>()
 
-function distantFaces(geometry: BufferGeometry, width: number) {
+function distantFaces(geometry: BufferGeometry, width: number, coarse: boolean) {
   const cached = farCounts.get(geometry)
-  if (cached !== undefined) return cached
+  if (cached !== undefined) return cached[coarse ? 1 : 0]
   const index = geometry.index
   if (!index) return Infinity
   const p = geometry.getAttribute('position')
@@ -18,42 +18,47 @@ function distantFaces(geometry: BufferGeometry, width: number) {
   const a = new Vector3(),
     b = new Vector3(),
     c = new Vector3()
-  let count = 0
-  for (let i = 0; i < ix.length; i += 3) {
-    a.fromBufferAttribute(p, ix[i])
-    b.fromBufferAttribute(p, ix[i + 1])
-    c.fromBufferAttribute(p, ix[i + 2])
-    const ab = a.distanceToSquared(b)
-    a.sub(c)
-    b.sub(c)
-    const longest = Math.max(ab, a.lengthSq(), b.lengthSq())
-    if (a.cross(b).lengthSq() < longest * width * width) continue
-    if (count !== i) {
-      for (let k = 0; k < 3; k++) {
-        const old = ix[count + k]
-        ix[count + k] = ix[i + k]
-        ix[i + k] = old
+  function partition(limit: number, threshold: number) {
+    let count = 0
+    for (let i = 0; i < limit; i += 3) {
+      a.fromBufferAttribute(p, ix[i])
+      b.fromBufferAttribute(p, ix[i + 1])
+      c.fromBufferAttribute(p, ix[i + 2])
+      const ab = a.distanceToSquared(b)
+      a.sub(c)
+      b.sub(c)
+      const longest = Math.max(ab, a.lengthSq(), b.lengthSq())
+      if (a.cross(b).lengthSq() < longest * threshold * threshold) continue
+      if (count !== i) {
+        for (let k = 0; k < 3; k++) {
+          const old = ix[count + k]
+          ix[count + k] = ix[i + k]
+          ix[i + k] = old
+        }
       }
+      count += 3
     }
-    count += 3
+    return count
   }
-  farCounts.set(geometry, count)
+  const mid = partition(ix.length, width)
+  const far = partition(mid, width * 2.05)
+  farCounts.set(geometry, [mid, far])
   index.needsUpdate = true
-  return count
+  return coarse ? far : mid
 }
 
-export function setOldTownDetail(group: Group, detailed: boolean) {
-  for (const mesh of group.children) {
-    if (!(mesh instanceof Mesh)) continue
+export function setOldTownDetail(group: Group, detailed: boolean, coarse = false, cutoff = 0.056) {
+  group.traverse((mesh) => {
+    if (!(mesh instanceof Mesh)) return
     const g = mesh.geometry
     // Keep the tower shell and window glazing closed at every distance.
-    const width = mesh.name === 'Gooderham stone' ? 0.072 : mesh.name === 'Gooderham metal' ? 0.038 : 0.056
+    const width = mesh.name === 'Gooderham stone' ? 0.072 : mesh.name === 'Gooderham metal' ? 0.038 : cutoff
     const count =
       detailed || mesh.name === 'Gooderham brick' || mesh.name === 'Gooderham room'
         ? (g.index?.count ?? Infinity)
-        : distantFaces(g, width)
+        : distantFaces(g, width, coarse)
     g.setDrawRange(0, count)
-  }
+  })
 }
 
 // Ground ring and roof elevations from City of Toronto 3D Massing in local metres.

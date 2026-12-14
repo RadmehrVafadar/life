@@ -37,6 +37,8 @@ export const Surface = {
   trackBed: 45,
   towerLight: 46,
   letterLight: 47,
+  vestibule: 48,
+  masonry: 49,
 } as const
 export type Vec = [number, number, number]
 const col = new Color()
@@ -110,7 +112,7 @@ export class Batch {
   ) {
     this.quad([a, y, b], [c, y, d], [c, t, d], [a, t, b], color, k, w, h, u, v)
   }
-  floor(rings: number[][], y: number, color: number, k = 0, scale = 5) {
+  floor(rings: number[][], y: number, color: number, k = 0, scale = 5, ceiling = false) {
     const contours = rings.map((r) => {
       const points = []
       for (let i = 0; i < r.length; i += 2) points.push(new Vector2(r[i], r[i + 1]))
@@ -120,8 +122,9 @@ export class Batch {
     const j = this.coords.length / 3
     col.setHex(color)
     for (const contour of contours)
-      for (const p of contour) this.vert(p.x, y, p.y, 0, 1, 0, p.x / scale, -p.y / scale, k)
-    for (const [a, b, c] of indices) this.triangles.push(j + a, j + c, j + b)
+      for (const p of contour) this.vert(p.x, y, p.y, 0, ceiling ? -1 : 1, 0, p.x / scale, -p.y / scale, k)
+    for (const [a, b, c] of indices)
+      this.triangles.push(j + a, j + (ceiling ? b : c), j + (ceiling ? c : b))
   }
   // Local +x points along the street and +z points towards the viewer.
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, k = 0, angle = 0) {

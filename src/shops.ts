@@ -1,15 +1,37 @@
 import * as T from 'three'
 import { extent, random, type City } from './geo.ts'
-import { Batch } from './mesh.ts'
+import { Batch, Surface as S } from './mesh.ts'
 import { context2D } from './dom.ts'
 
 export type Business = [number, number, string, string]
-type Edge = { x: number; z: number; dx: number; dz: number; len: number; top: number }
-type Sign = { edge: Edge; u: number; name: string; kind: string; width: number; px: number; pz: number }
+type Edge = {
+  x: number
+  z: number
+  dx: number
+  dz: number
+  len: number
+  top: number
+  ring: number[]
+  edge: number
+}
+type Sign = {
+  edge: Edge
+  u: number
+  name: string
+  kind: string
+  width: number
+  px: number
+  pz: number
+  start: number
+  end: number
+}
 const clamp = T.MathUtils.clamp
 const grid = (x: number, z: number) => Math.floor(x / 32) * 4096 + Math.floor(z / 32)
 
 function custom(x: number, z: number, name: string) {
+  if (Math.hypot(x + 1023.8, z - 741.1) < 2 && /ripley/i.test(name)) return true
+  if (Math.hypot(x + 587.7, z - 381.7) < 2 && /mean bao/i.test(name)) return true
+  if ((x > -2 && x < 59 && z > -40 && z < 2) || (x > 15 && x < 85 && z > -2 && z < 27)) return true
   if (x < -952 && x > -970 && z > 1110 && z < 1120 && /queens harbour|amsterdam brewing/i.test(name))
     return true
   if (x > -139 && x < -79 && z > 82 && z < 125 && /c\.c\.|fresh|benares|winners/i.test(name)) return true
@@ -36,7 +58,16 @@ export function shopFronts(city: City, shops: Business[]) {
         dz = p[b + 1] - z
       const len = Math.hypot(dx, dz)
       if (len < 3.8) continue
-      const e = { x, z, dx: dx / len, dz: dz / len, len, top: Math.min(4.6, height * 0.49) }
+      const e = {
+        x,
+        z,
+        dx: dx / len,
+        dz: dz / len,
+        len,
+        top: Math.min(4.6, height * 0.49),
+        ring: p,
+        edge: j,
+      }
       for (let X = Math.min(x, p[b]) - 8; X <= Math.max(x, p[b]) + 40; X += 32) {
         for (let Z = Math.min(z, p[b + 1]) - 8; Z <= Math.max(z, p[b + 1]) + 40; Z += 32) {
           const k = grid(X, Z)
@@ -72,7 +103,17 @@ export function shopFronts(city: City, shops: Business[]) {
       byEdge.set(best, row)
     }
     if (row.some((s) => Math.abs(s.u - u) < 2.75)) continue
-    row.push({ edge: best, u, name, kind, width: 0, px: best.x + best.dx * u, pz: best.z + best.dz * u })
+    row.push({
+      edge: best,
+      u,
+      name,
+      kind,
+      width: 0,
+      px: best.x + best.dx * u,
+      pz: best.z + best.dz * u,
+      start: 0,
+      end: 0,
+    })
   }
   const result: Sign[] = []
   for (const [e, row] of byEdge) {
@@ -81,8 +122,40 @@ export function shopFronts(city: City, shops: Business[]) {
       const l = i ? s.u - row[i - 1].u : 2 * s.u
       const r = i + 1 < row.length ? row[i + 1].u - s.u : 2 * (e.len - s.u)
       s.width = Math.min(9.5, l - 0.2, r - 0.2, 3.7 + s.name.length * 0.22)
+      const radius = Math.min(6, Math.max(3.13, s.width * 0.77))
+      s.start = s.u - Math.min(l / 2, radius)
+      s.end = s.u + Math.min(r / 2, radius)
       result.push(s)
     })
+  }
+  return result
+}
+export type Bay = { start: number; end: number; tile: number; name: string }
+export type Uses = Map<number[], Map<number, Bay[]>>
+// Reuse the edge allocation from the business survey. Split the wall at
+// neighbours' midpoints, limiting each window to a single commercial unit.
+export function streetUses(signs: Sign[]): Uses {
+  const result: Uses = new Map()
+  for (const sign of signs) {
+    const { edge: e, name, kind, start, end, px, pz } = sign
+    const walls = result.get(e.ring) ?? new Map<number, Bay[]>()
+    const row = walls.get(e.edge) ?? []
+    const rand = random(px * 81 + pz * 16)
+    const tile =
+      kind === 'market' || kind === 'pharmacy'
+        ? 27
+        : kind === 'salon' || kind === 'shop'
+          ? 29
+          : kind === 'hotel'
+            ? S.lobby
+            : kind === 'cafe'
+              ? S.cafe
+              : kind === 'bar'
+                ? S.bar
+                : [30, 28, S.cafe, S.bar][Math.floor(rand() * 4)]
+    row.push({ start, end, tile, name })
+    walls.set(e.edge, row)
+    result.set(e.ring, walls)
   }
   return result
 }
@@ -141,8 +214,7 @@ function lettering(ctx: CanvasRenderingContext2D, sign: Sign, index: number) {
   ctx.fillText(label, 256, 35, 457)
   ctx.restore()
 }
-export function createSignage(city: City, shops: Business[]) {
-  const signs = shopFronts(city, shops)
+export function createSignage(signs: Sign[]) {
   const canvas = document.createElement('canvas')
   canvas.width = 2048
   canvas.height = 1024

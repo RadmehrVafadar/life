@@ -68,9 +68,10 @@ export function weathered(material: MeshStandardMaterial, strength: number) {
       )
     shader.fragmentShader =
       'varying vec3 weatherPos;uniform sampler2D uGranules;uniform float uExposureWear;\n' +
-      shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `
+      shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
       #include <roughnessmap_fragment>
       vec2 localXZ=weatherPos.xz+weatherPos.y*vec2(.678,-.728);
       vec3 grains=texture2D(uGranules,localXZ*1.69).rgb;
@@ -83,7 +84,19 @@ export function weathered(material: MeshStandardMaterial, strength: number) {
       // Their upward facets scatter light more broadly than painted steel.
       if(weatherPos.y<-.055)roughnessFactor=clamp(.90-.13*wear,.78,.97);
     `,
-      )
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        // Cut down the grazing highlight on the deeply pitted covers.
+        // Keep the raised iron ribs distinct from the dark slots between them.
+        if(weatherPos.y<-.055){
+          outgoingLight-=.78*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
+          outgoingLight=max(vec3(.0),outgoingLight);
+        }
+        #include <opaque_fragment>
+        `,
+        )
   }
   return material
 }

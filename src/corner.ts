@@ -352,6 +352,24 @@ function label(
 }
 
 function posts(m: Batch, signs: Batch) {
+  // Hang the double-sided street name from the curved mast, clear of the
+  // signal's backplate. The upper clamps follow the arm in fixtures.ts.
+  for (const [x, z, bearing, length, key] of [
+    [-53.2, 62, -16, 4.8, 'front'],
+    [-60.1, 12.9, -17, 4.6, 'wellington'],
+    [-58.1, 40.4, -107, 5.8, 'church'],
+    [-62.9, 22.5, 73, 4.2, 'church'],
+  ] as const) {
+    const angle = (bearing * Math.PI) / 180
+    const p = frame(x, z, angle)
+    m.box(...p(2, 5.11, 0), 1.78, 0.354, 0.044, silver, 0, angle)
+    for (const u of [1.45, 2.55]) {
+      const top = 4.96 + 0.81 * (1 - (1 - u / length) ** 2)
+      m.rod(p(u, 5.26, 0), p(u, top, 0), 0.021, 0.021, silver)
+    }
+    label(signs, key, p, 2, 5.11, 0.025, 1.78, 0.354)
+    label(signs, key, frame(x, z, angle + Math.PI), -2, 5.11, 0.025, 1.78, 0.354)
+  }
   function plate(
     x: number,
     z: number,
@@ -377,9 +395,9 @@ function posts(m: Batch, signs: Batch) {
   plate(-38.5, 33.5, forward + 0.19, 'parking', 4.63, 0.695, 0.695, 1)
   plate(-38.5, 33.5, church, 'restricted', 2.89, 0.486, 0.482)
   plate(-58.1, 40.4, forward, 'restricted', 2.91, 0.49, 0.476)
-  plate(-27.2, 26.8, wellington, 'speed', 2.203, 0.482, 0.609)
-  plate(-27.2, 26.8, wellington, 'passRight', 1.562, 0.472, 0.636)
-  plate(-27.2, 26.8, wellington, 'hazard', 0.819, 0.221, 0.802)
+  plate(-25.7, 32.8, 0.984, 'speed', 2.203, 0.482, 0.609)
+  plate(-25.7, 32.8, 0.984, 'passRight', 1.562, 0.472, 0.636)
+  plate(-25.7, 32.8, 0.984, 'hazard', 0.819, 0.221, 0.802)
   plate(-62.6, 38.4, wellington, 'wellington', 3.56, 1.72, 0.314, -1)
   plate(-62.6, 38.4, forward, 'oneWayBegins', 2.24, 0.42, 0.57)
   plate(-70.1, 55.1, forward + 0.15, 'entry', 2.64, 0.71, 0.71)
@@ -571,12 +589,13 @@ function island(m: Batch, stone: Batch, signs: Batch) {
       y,
       z - radius * Math.sin((tau * j) / 18),
     ]
-    for (let j = 0; j < 18; j++) m.quad(at(j, inner), at(j, r), at(j + 1, r), at(j + 1, inner), c)
+    const batch = y < 0 ? stone : m
+    for (let j = 0; j < 18; j++) batch.quad(at(j, inner), at(j, r), at(j + 1, r), at(j + 1, inner), c)
   }
   for (const [x, z] of [
     [-38.5, 33.5],
     [-58.1, 40.4],
-    [-27.2, 26.8],
+    [-25.7, 32.8],
     [-28.6, 33.9],
     [-62.9, 22.5],
   ]) {
@@ -614,7 +633,8 @@ function island(m: Batch, stone: Batch, signs: Batch) {
       const span = 2 * r * Math.sqrt(0.76 ** 2 - (j * 0.17) ** 2)
       const dz = 0.17 * r * j
       const w = ground < 0 ? 0.019 : 0.008
-      m.quad(
+      const bar = ground < 0 ? stone : m
+      bar.quad(
         p(-span * 0.5, y + 0.005, dz + w),
         p(span * 0.5, y + 0.005, dz + w),
         p(span * 0.5, y + 0.005, dz - w),

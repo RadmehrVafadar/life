@@ -8,6 +8,7 @@ Walk downtown Toronto in a browser, fly above the skyline or step into the city 
 
 - Explore a 4.5 by 4.4 km survey of downtown, including part of Lake Ontario.
 - Visit seven stops from Front and Church to Simcoe WaveDeck, or choose a street on the map.
+- Follow the bicycle markings along The Esplanade, find the painted beaver outside the Flatiron and listen for the walk signal at Church.
 - Drag open sky horizontally to move through sunrise, afternoon, twilight and night.
 - Use keyboard, touch or tracked VR controllers to walk and fly at a scale of one metre per world unit.
 - See precomputed diffuse light, moving shadows, illuminated shop windows and reflections.
@@ -27,7 +28,9 @@ Use WASD and drag to look around, F for flight and M for the map.
 For VR, serve the build over HTTPS and select **Enter VR** in Meta Quest Browser.
 
 The most detailed reconstruction is around the Gooderham Building.
+Open **?** and clear **Gooderham scaffolding** to uncover the red brick turret behind the August 2026 restoration work.
 Street features combine different reference dates and procedural interpretation.
+See [eight directions at Front and Church](docs/images/front-360.jpg), [street details](docs/images/details.jpg) and [the approach to the CN Tower](docs/images/bremner.jpg) captured in the tour.
 
 ![Night lighting on Front Street](docs/images/night.jpg)
 

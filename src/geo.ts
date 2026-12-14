@@ -69,6 +69,13 @@ const grid = 24
 const key = (x: number, z: number) => Math.floor(x / grid) + 4096 * Math.floor(z / grid)
 export class Walkable {
   private obstacles = new Map<number, number[][]>()
+  private inactive = new Set<number[]>()
+  setActive(rings: number[][], active: boolean) {
+    for (const ring of rings) {
+      if (active) this.inactive.delete(ring)
+      else this.inactive.add(ring)
+    }
+  }
   private limits: City['bounds']
   constructor(bounds: City['bounds']) {
     this.limits = bounds
@@ -91,7 +98,8 @@ export class Walkable {
     const [l, t, r, b] = this.limits
     if (x < l + 2 || x > r - 2 || z < t + 2 || z > b - 2) return true
     const bucket = this.obstacles.get(key(x, z))
-    if (bucket) for (const ring of bucket) if (inside(ring, x, z, 0.29)) return true
+    if (bucket)
+      for (const ring of bucket) if (!this.inactive.has(ring) && inside(ring, x, z, 0.29)) return true
     return false
   }
   move(x: number, z: number, dx: number, dz: number): Point {
@@ -113,10 +121,10 @@ export class Walkable {
   }
 }
 export const places = [
-  { label: 'Gooderham Building', area: 'Old Town', x: -30.2, z: 35.45, yaw: 258, pitch: 14 },
+  { label: 'Gooderham Building', area: 'Old Town', x: -29.5, z: 36.95, yaw: 258, pitch: 8 },
   { label: 'King & Bay', area: 'Financial District', x: -551, z: 29, yaw: 248, pitch: 14 },
   { label: 'Union Station', area: 'Front Street West', x: -614, z: 345, yaw: 162, pitch: 7 },
-  { label: 'CN Tower', area: 'Bremner Boulevard', x: -945, z: 837, yaw: 310, pitch: 44 },
+  { label: 'CN Tower', area: 'Bremner Boulevard', x: -968, z: 755.2, yaw: 292, pitch: 48 },
   { label: 'Nathan Phillips Square', area: 'City Hall', x: -818, z: -356, yaw: 344, pitch: 11 },
   { label: 'St. Lawrence Market', area: 'Front Street East', x: 110, z: -59, yaw: 159, pitch: 14 },
   { label: 'Harbourfront', area: 'Simcoe WaveDeck', x: -912.5, z: 1095.3, yaw: 195, pitch: -4 },

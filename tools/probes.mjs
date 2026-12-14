@@ -63,13 +63,15 @@ try {
       return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
     })
     const encode = (x) => (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055)
-    window.captureProbe = (index, night) => {
+    window.captureProbe = (index, night, heritage) => {
       const { x, z } = places[index]
+      world.setConstruction(!heritage)
       clock.set(night ? 22 : hour)
       world.step(0, x, z, 2.3, false)
       state.uniforms.uReflect.value = state.uniforms.uLocal.value = 0
       // Keep parked cars and remove moving objects that would freeze in glass.
       scene.getObjectByName('Sidewalk pedestrians').visible = false
+      scene.getObjectByName('Moving traffic').visible = false
       for (const vehicle of scene.getObjectByName('Toronto transit').children) {
         vehicle.visible = vehicle.name === 'Parked vehicles'
       }
@@ -103,11 +105,16 @@ try {
     return places
   }, size)
 
-  for (const [i, stop] of stops.entries()) {
+  for (const [index, stop] of [...stops, stops[0]].entries()) {
+    const heritage = index === stops.length
+    const i = heritage ? 0 : index
     for (const night of [false, true]) {
-      const raw = await page.evaluate(([i, night]) => window.captureProbe(i, night), [i, night])
+      const raw = await page.evaluate(
+        ([i, night, heritage]) => window.captureProbe(i, night, heritage),
+        [i, night, heritage],
+      )
       if (errors.length) throw new Error(errors.join('\n'))
-      const name = `${i}-${night ? 'night' : 'day'}.webp`
+      const name = `${i}-${night ? 'night' : 'day'}${heritage ? '-heritage' : ''}.webp`
       const data = await sharp(Buffer.from(raw, 'base64'), {
         raw: { width: 3 * size, height: 2 * size, channels: 3 },
       })

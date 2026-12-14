@@ -6,13 +6,35 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three'
+import { brickSurface, weathered } from './flatiron/materials.ts'
 import { type Point, random } from './geo.ts'
 import { Batch, type Vec } from './mesh.ts'
-import { brickSurface, weathered } from './flatiron/materials.ts'
 
 // The Works, 60 Wellington St E, the Berczy, 63 Front St E and 65-69 Front.
 // Edges follow the City massing rings. Local positive Z faces the pavement.
 export const worksFootprint = [-61, 19, -67.2, -1.2, -75.4, 1.3, -69.2, 21.5]
+const moferCorner: Point = [-30.3, 51.4]
+const frontWall = bay([-4.3, 35.2], moferCorner)
+const patios = [
+  [0.24, 3.23],
+  [5.94, 8.95],
+]
+const signPosition = [14.8, 2.66]
+function patioRing(x1: number, x2: number, d1: number, d2: number) {
+  return [
+    [x1, d1],
+    [x2, d1],
+    [x2, d2],
+    [x1, d2],
+  ].flatMap(([u, d]) => {
+    const [x, , z] = frontWall.p(u, 0, d)
+    return [x, z]
+  })
+}
+export const retailObstacles = [
+  ...patios.map(([l, r]) => patioRing(l, r, 0.02, 1.81)),
+  patioRing(signPosition[0] - 0.41, signPosition[0] + 0.41, signPosition[1] - 0.26, signPosition[1] + 0.26),
+]
 const black = 0x202224,
   metal = 0x333737,
   pale = 0xe2d4bd,
@@ -36,12 +58,22 @@ const panels = {
   refill: [576, 512, 576, 216],
   cold: [1152, 512, 576, 216],
   burger: [1728, 512, 320, 216],
+  address: [0, 728, 512, 81],
+  door65: [0, 809, 114, 112],
+  coldBrew: [120, 809, 151, 203],
+  wildBlade: [512, 728, 321, 164],
+  donate: [512, 892, 180, 127],
+  menuBoard: [833, 728, 184, 289],
+  wildBoard: [1017, 728, 199, 289],
+  flag: [1216, 728, 112, 289],
+  hanging: [1328, 728, 720, 296],
+  localBoard: [277, 811, 149, 210],
 } as const
 const interiors = { shop: [0, 1], aisle: [1, 1], dining: [0, 0], cafe: [1, 0] } as const
 type Interior = keyof typeof interiors
 type Panel = keyof typeof panels
 const atlasWidth = 2048,
-  atlasHeight = 728
+  atlasHeight = 1024
 
 function frontStreet(c: CanvasRenderingContext2D) {
   c.save()
@@ -56,8 +88,87 @@ function frontStreet(c: CanvasRenderingContext2D) {
   }
   c.fillStyle = '#1c1b1b'
   c.fillRect(1024, 0, 1024, 139)
-  letters('MOFER COFFEE', 'mofer', 'bold 95px Arial', gold, 0.619)
-  letters('THE BIRTHPLACE OF COFFEE', 'mofer', '28px Georgia, serif', cream, 0.913)
+  c.save()
+  c.shadowBlur = 6
+  c.shadowOffsetX = 6
+  c.shadowOffsetY = 6
+  c.shadowColor = '#000'
+  c.textAlign = 'left'
+  c.fillStyle = gold
+  c.font = '900 96px Arial Black, Arial'
+  c.fillText('MOFER COFFEE', 1211, 104, 805)
+  c.restore()
+  c.fillStyle = '#81a652'
+  c.beginPath()
+  c.arc(1130, 69, 59, 0, Math.PI * 2)
+  c.fill()
+  c.lineWidth = 4
+  c.strokeStyle = cream
+  c.stroke()
+  c.beginPath()
+  c.moveTo(1088, 80)
+  c.lineTo(1117, 54)
+  c.lineTo(1130, 72)
+  c.lineTo(1145, 46)
+  c.lineTo(1177, 77)
+  c.stroke()
+  c.textAlign = 'center'
+  c.fillStyle = cream
+  c.font = 'bold 16px Arial'
+  c.fillText('MOFER', 1131, 100)
+  letters('65 Front St.', 'address', 'bold 47px Arial', cream, 0.74)
+  letters('65', 'door65', 'bold 74px Arial', cream, 0.78)
+  c.fillStyle = '#202327'
+  c.fillRect(120, 809, 151, 203)
+  c.fillRect(512, 728, 321, 164)
+  c.strokeStyle = '#ab956c'
+  c.strokeRect(518, 734, 309, 152)
+  c.fillStyle = cream
+  c.font = 'bold 18px Arial'
+  c.fillText('COLD BREW', 195, 842)
+  for (const [i, color] of ['#8b4d2d', '#766798', '#95ad57'].entries()) {
+    c.fillStyle = color
+    c.fillRect(132 + i * 44, 884 - i * 7, 40, 102 + i * 7)
+    c.fillStyle = '#e0d2bf'
+    c.fillRect(130 + i * 44, 882 - i * 7, 44, 12)
+    c.fillStyle = '#ffffff42'
+    c.fillRect(138 + i * 44, 897 - i * 7, 6, 78)
+  }
+  letters('WILDLIFE', 'wildBlade', '900 62px Arial', '#db7663', 0.55)
+  letters('Thrift Store', 'wildBlade', 'italic 40px Georgia', '#77c5c5', 0.848)
+  letters('PLEASE', 'donate', 'bold 35px Arial', '#ee7143', 0.35)
+  letters('DONATE', 'donate', 'bold 35px Arial', '#ee7143', 0.64)
+  letters('HERE', 'donate', 'bold 35px Arial', '#ee7143', 0.923)
+  for (const key of ['menuBoard', 'wildBoard', 'localBoard'] as const) {
+    const [x, y, w, h] = panels[key]
+    c.fillStyle = key === 'wildBoard' ? '#38312a' : '#142321'
+    c.fillRect(x, y, w, h)
+    c.strokeStyle = key === 'wildBoard' ? '#ddd4bf' : '#c3a070'
+    c.lineWidth = 7
+    c.strokeRect(x + 7, y + 7, w - 14, h - 14)
+    if (key === 'wildBoard') {
+      letters('WILDLIFE', key, 'bold 41px Arial', '#e88c6a', 0.22)
+      letters('Thrift Store', key, 'italic 28px Georgia', '#dfcfac', 0.33)
+      letters('Open Daily', key, 'italic 32px Georgia', cream, 0.53)
+      letters('THANK YOU', key, 'bold 22px Arial', '#91c1bf', 0.76)
+      letters('FOR DONATING', key, 'bold 20px Arial', '#db9482', 0.86)
+    } else {
+      letters(key === 'localBoard' ? 'c’est what?' : 'BERCZY', key, 'bold 30px Georgia', gold, 0.22)
+      letters(key === 'localBoard' ? 'Brew & Pub' : 'T A V E R N', key, '18px Georgia', cream, 0.328)
+      for (let i = 0; i < 9; i++) {
+        const width = w * (0.55 + 0.18 * Math.sin(i * 31.29))
+        c.fillStyle = i % 3 === 0 ? '#d2a266' : '#ece1cbc4'
+        c.fillRect(x + w / 2 - width / 2, y + h * (0.438 + i * 0.054), width, 3)
+      }
+    }
+  }
+  c.fillStyle = '#24558b'
+  c.fillRect(1216, 728, 112, 289)
+  letters('c’est what?', 'flag', 'bold 20px Georgia', cream, 0.144)
+  letters('↓', 'flag', 'bold 126px Georgia', gold, 0.696)
+  letters('CRAFT', 'flag', 'bold 23px Arial', cream, 0.823)
+  letters('BEER', 'flag', 'bold 23px Arial', cream, 0.91)
+  hangingBasket(c)
   c.fillStyle = '#30302d'
   c.fillRect(1024, 139, 1024, 89)
   c.fillRect(1584, 228, 464, 81)
@@ -86,6 +197,46 @@ function frontStreet(c: CanvasRenderingContext2D) {
   letters('THRIFT', 'thrift', 'bold 53px Arial', '#55edff', 0.646)
   letters('STORE', 'thrift', 'bold 53px Arial', '#e4ffff', 0.847)
   letters('OPEN', 'openNeon', 'bold 27px Arial', '#dfffff')
+  c.restore()
+}
+
+// Geraniums and trailing white alyssum hang from two rings below each of
+// the old cast-iron lamp heads. Leave a clear border around this alpha cell.
+function hangingBasket(c: CanvasRenderingContext2D) {
+  const rng = random(141)
+  c.save()
+  const [x, y, w, h] = panels.hanging
+  c.beginPath()
+  c.rect(x + 5, y + 5, w - 10, h - 10)
+  c.clip()
+  c.translate(x + w / 2, y + h * 0.455)
+  for (let j = 0; j < 1070; j++) {
+    const a = rng() * Math.PI * 2
+    const r = Math.sqrt(rng())
+    const u = Math.cos(a) * r * 311
+    const v = Math.sin(a) * r * 98 + 24 * Math.cos(u / 21)
+    c.beginPath()
+    c.ellipse(u, v, 8 + rng() * 15, 4 + rng() * 8, a + rng(), 0, Math.PI * 2)
+    c.fillStyle = ['#384c21', '#425424', '#293719', '#55612f', '#79903e'][j % 5]
+    c.fill()
+  }
+  for (let j = 0; j < 121; j++) {
+    const cx = (rng() - 0.5) * 596,
+      cy = (rng() - 0.5) * 154 + 24 * Math.cos(cx / 25)
+    const red = cy < -7 && rng() > 0.32
+    for (let i = 0; i < 17; i++) {
+      const a = i * 2.39996,
+        r = Math.sqrt(i) * 6.7
+      const dx = cx + Math.cos(a) * r,
+        dy = cy + Math.sin(a) * r
+      c.beginPath()
+      c.arc(dx, dy, (red ? 8 : 4) + rng() * 4, 0, Math.PI * 2)
+      c.fillStyle = (
+        red ? ['#b51b14', '#dd3528', '#a91d13', '#ed4a33'] : ['#ecd7ef', '#efdfe9', '#faf6f2', '#9993ac']
+      )[Math.floor(rng() * 4)]
+      c.fill()
+    }
+  }
   c.restore()
 }
 
@@ -205,7 +356,7 @@ function bay([x, z]: Point, [u, v]: Point) {
     a = (u - x) / len,
     b = (v - z) / len
   const angle = Math.atan2(b, a)
-  const p = (s: number, y: number, d: number): Vec => [x + a * s - b * d, y, z + b * s + a * d]
+  const p = (s: number, y: number, d = 0): Vec => [x + a * s - b * d, y, z + b * s + a * d]
   const box = (
     m: Batch,
     s: number,
@@ -224,11 +375,12 @@ function bay([x, z]: Point, [u, v]: Point) {
     top: number,
     d: number,
     key: Panel | Interior | number,
+    topDepth = d,
   ) => {
     const q1 = p(left, base, d),
       q2 = p(right, base, d),
-      q3 = p(right, top, d),
-      q4 = p(left, top, d)
+      q3 = p(right, top, topDepth),
+      q4 = p(left, top, topDepth)
     if (typeof key === 'number')
       m.quad(q1, q2, q3, q4, key, 0, (right - left) / 4, (top - base) / 4, left / 4, base / 4)
     else if (key === 'shop' || key === 'aisle' || key === 'cafe' || key === 'dining') {
@@ -273,6 +425,60 @@ function bay([x, z]: Point, [u, v]: Point) {
     }
   }
   return { len, p, box, pane }
+}
+
+// Thin metal pickets: three exposed sides, no hidden rear faces or end caps
+// where they meet the horizontal rails.
+function picket(
+  side: ReturnType<typeof bay>,
+  m: Batch,
+  x: number,
+  d: number,
+  y: number,
+  h: number,
+  rx = 0.013,
+) {
+  const { p, pane } = side
+  pane(m, x - rx, x + rx, y, y + h, d + rx, metal)
+  for (const dir of [-1, 1]) {
+    const edge = x + dir * rx
+    m.quad(
+      p(edge, y, d + dir * rx),
+      p(edge, y, d - dir * rx),
+      p(edge, y + h, d - dir * rx),
+      p(edge, y + h, d + dir * rx),
+      metal,
+    )
+  }
+}
+
+function basketPairs(m: Batch, labels: Batch) {
+  for (const [x, z] of [
+    [-16.5, 37.3],
+    [-31.3, 58.6],
+    [-53.3, 64.5],
+    [-62, 70.4],
+    [-73.2, 77.5],
+  ]) {
+    const q = bay([x, z], [x + 0.849, z - 0.528])
+    for (const s of [-1, 1]) {
+      const u = s * 0.414
+      m.rod(q.p(0, 2.964), q.p(u, 2.964), 0.029, 0.029, black, 0, 5)
+      m.rod(q.p(u, 2.709), q.p(u, 2.965), 0.127, 0.286, 0x322820, 0, 7)
+      m.rod(q.p(u, 2.931), q.p(u, 2.963), 0.291, 0.291, black, 0, 7)
+      const [cx, , cz] = q.p(u, 2.95)
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * i) / 3
+        const dx = Math.cos(a),
+          dz = Math.sin(a)
+        const plane = bay(
+          [cx - 0.44 * dx - 0.098 * dz, cz - 0.44 * dz + 0.098 * dx],
+          [cx + 0.44 * dx - 0.098 * dz, cz + 0.44 * dz + 0.098 * dx],
+        )
+        plane.pane(labels, 0, 0.88, 2.595, 3.251 + 0.053 * Math.cos(i * 1.69), 0, 'hanging')
+      }
+    }
+  }
 }
 
 function storeDoor(w: ReturnType<typeof bay>, m: Batch, labels: Batch, x: number, rx: boolean) {
@@ -324,8 +530,16 @@ function pharmacy(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: Ba
     for (let j = 0; j < count; j++) {
       const x = (j + 0.5) * pitch
       const r = corner ? pitch / 2 - 0.068 : pitch / 2 - 0.5
-      if (corner) pane(rooms, x - r, x + r, 0.012, 3.53, 0.093, 'aisle')
-      else if (i === 0 && j === 0) pane(glass, x - r, x + r, 1.26, 3.53, 0.093, 0x211d21)
+      if (corner) {
+        pane(rooms, x - r, x + r, 0.012, 3.53, 0.093, 'aisle')
+        for (const s of [-1, 1]) {
+          box(m, x + s * 0.903, 1.283, 0.287, 0.069, 2.5, 0.078, black)
+          box(m, x + s * 1.123, 0.387, 0.303, 0.448, 0.772, 0.133, metal)
+          pane(labels, x + s * 1.021 - 0.142, x + s * 1.021 + 0.142, 1.59, 1.976, 0.365, 'refill')
+        }
+        box(m, x, 2.521, 0.258, 1.907, 0.164, 0.338, black)
+        box(m, x, 2.458, 0.421, 0.182, 0.106, 0.11, metal)
+      } else if (i === 0 && j === 0) pane(glass, x - r, x + r, 1.26, 3.53, 0.093, 0x211d21)
       else {
         const foot = i === 0 ? 1.26 : 0.696
         pane(rooms, x - r, x, foot, 3.53, 0.093, j % 2 === 0 ? 'shop' : 'aisle')
@@ -379,6 +593,10 @@ function pharmacy(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: Ba
         const y = 4.72 + 4.01 * k
         const tone = [0x49565e, 0x323f47, 0x3d4854, 0x646361][Math.floor(rng() * 4)]
         pane(glass, x - r, x + r, y, y + 3.91, 0.085, tone)
+        if (!corner && rng() > 0.53) {
+          const offset = rng() > 0.5 ? r / 3 : -r / 3
+          pane(m, x + offset - r * 0.293, x + offset + r * 0.293, y + 1.096, y + 2.823, 0.103, 0x70736d)
+        }
         for (const dx of [-r, -r / 3, r / 3, r])
           box(m, x + dx, y + 1.94, 0.138, 0.071, 3.914, 0.083, 0x303135)
         box(m, x, y + 2.93, 0.123, r * 2, 0.094, 0.083, metal)
@@ -388,12 +606,153 @@ function pharmacy(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: Ba
         box(m, x, y + 3.788, 0.135, 2 * r, 0.253, 0.152, metal)
         for (const dx of [-0.664, 0.664])
           box(m, x + dx * r, y + 0.84, 0.136, r * 0.672, 0.062, 0.163, metal)
-        for (const yoff of [0.259, 1.206]) box(m, x, y + yoff, 0.294, 2 * guard, 0.059, 0.074, metal)
+        const projection = corner ? 1.02 : 0.294
+        for (const yoff of [0.259, 1.206]) box(m, x, y + yoff, projection, 2 * guard, 0.059, 0.074, metal)
         for (let f = -guard; f <= guard; f += 0.116)
-          box(m, x + f, y + 707 / 1000, 0.283, 0.022, 0.983, 0.034, metal)
+          picket(side, m, x + f, projection - 0.011, y + 0.234, 0.983, 0.011)
+        if (corner) {
+          const slate = 0x313439
+          box(m, x, y + 0.087, 0.557, r * 2 + 0.128, 0.237, 1.05, slate)
+          box(m, x, y + 0.217, 1.047, r * 2 + 0.136, 0.059, 0.126, 0x53555a)
+          box(m, x, y + 3.829, 0.557, r * 2 + 0.131, 0.277, 1.05, slate)
+          for (const s of [-1, 1]) {
+            box(m, x + s * guard, y + 1.992, 1.038, 0.079, 3.744, 0.079, metal)
+            for (const off of [0.253, 1.194])
+              box(m, x + s * guard, y + off, 0.602, 0.064, 0.068, 0.891, metal)
+            for (let i = 0; i < 7; i++) picket(side, m, x + s * guard, 0.202 + i * 0.114, y + 0.249, 0.946)
+          }
+        }
       }
     }
     box(m, len / 2, 17.12, 0.135, len + 0.26, 0.164, 0.485, pale)
+    if (corner) box(m, len / 2, 16.686, 0.348, len + 0.468, 1.006, 1.055, pale)
+  }
+}
+
+// The glass penthouses above 63 Front step back from the red brick. The
+// coarse building generator applies its heritage texture to a whole tier,
+// so clad the exposed sides using the north end of each surveyed contour.
+function berczyTerraces(m: Batch, glass: Batch) {
+  const rng = random(630)
+  const levels: [number, number, number, Point[]][] = [
+    [
+      17.2,
+      20.8,
+      1,
+      [
+        [-35.3, 109],
+        [-36.8, 109.4],
+        [-37.3, 107.7],
+        [-35.8, 107.2],
+        [-37.3, 102.4],
+        [-38.8, 102.9],
+        [-39.3, 101],
+        [-37.8, 100.6],
+        [-39.3, 95.8],
+        [-40.8, 96.3],
+        [-41.3, 94.4],
+        [-39.8, 94],
+        [-41.3, 89.3],
+        [-42.6, 89.7],
+        [-43, 88.4],
+        [-43.8, 88.6],
+        [-44.7, 85.6],
+        [-46.2, 86.1],
+        [-48.6, 78.1],
+        [-47.1, 77.6],
+        [-48.7, 72.5],
+        [-50.1, 73],
+        [-51.5, 68.9],
+        [-72, 82.6],
+      ],
+    ],
+    [
+      20.8,
+      29.6,
+      3,
+      [
+        [-35.7, 115.8],
+        [-38.8, 105.3],
+        [-40.4, 105.8],
+        [-42.5, 99.1],
+        [-43.8, 94.8],
+        [-42.2, 94.3],
+        [-43.4, 90.4],
+        [-45, 90.9],
+        [-45.3, 89.8],
+        [-46.7, 90.2],
+        [-49.5, 78.6],
+        [-51, 79.1],
+        [-52.3, 75],
+        [-54.4, 76.5],
+        [-55.4, 75.2],
+        [-69.1, 84.4],
+      ],
+    ],
+    [
+      29.6,
+      37.3,
+      2,
+      [
+        [-39.82, 114],
+        [-49.9, 80.5],
+        [-69.3, 93.4],
+      ],
+    ],
+    [
+      37.3,
+      41.6,
+      1,
+      [
+        [-42.72, 114.89],
+        [-51.4, 86.2],
+        [-64.8, 95.2],
+      ],
+    ],
+  ]
+  for (const [base, top, count, points] of levels) {
+    const h = (top - base) / count
+    for (let i = 1; i < points.length; i++) {
+      const f = bay(points[i - 1], points[i])
+      const { box, pane, len } = f
+      pane(m, -0.06, len + 0.06, base, top, 0.154, 0xbabcba)
+      box(m, len / 2, top - 0.081, 0.372, len + 0.22, 0.171, 0.88, pale)
+      if (len < 1.25) continue
+      const columns = Math.max(2, Math.round(len / 1.492))
+      const w = len / columns
+      for (let k = 0; k < count; k++) {
+        const y = base + h * k
+        for (let j = 0; j < columns; j++) {
+          const x = w * j
+          const tone = [0x61747d, 0x3f525e, 0x495c69, 0x465057, 0x778084][Math.floor(rng() * 5)]
+          pane(glass, x + 0.043, x + w - 0.043, y + 0.167, y + h - 0.222, 0.182, tone)
+          if (rng() > 0.75)
+            pane(m, x + 0.046, x + w - 0.046, y + 1.21 + rng() * 0.49, y + h - 0.337, 0.192, 0xa7a598)
+          if (j % 3 === 0) pane(m, x + w * 0.52, x + w * 0.566, y + 0.192, y + h - 0.211, 0.214, metal)
+        }
+        for (const off of [0.39, h - 0.624]) pane(m, 0, len, y + off, y + off + 0.068, 0.218, 0x858a89)
+        pane(m, 0, len, y + 0.041, y + 0.156, 0.217, metal)
+        if (len >= 7 && i !== points.length - 1 && base < 30) {
+          const span = Math.min(len - 0.5, 4.15)
+          const x = len * 0.5
+          box(m, x, y + 0.158, 0.909, span, 0.16, 1.65, 0x9c9c93)
+          pane(glass, x - span / 2, x + span / 2, y + 0.24, y + 1.181, 1.728, 0x51616a)
+          box(m, x, y + 1.217, 1.727, span, 0.058, 0.059, metal)
+          for (let col = -2; col <= 2; col++) picket(f, m, x + col * span * 0.25, 1.74, y + 0.222, 1, 0.021)
+        }
+      }
+    }
+  }
+  const extension = bay([-28, 128], [-40.4, 87.3])
+  extension.pane(m, 0, extension.len, -0.045, 17.2, 0.093, 0x834635)
+  for (let j = 0; j < 10; j++) {
+    const x = (extension.len * (j + 0.5)) / 10
+    extension.pane(glass, x - 1.634, x + 1.634, 0.61, 16.39, 0.122, 0x34414b)
+    for (const y of [3.854, 7.856, 11.936, 15.95]) {
+      extension.pane(m, x - 1.648, x + 1.648, y - 0.297, y + 0.224, 0.162, metal)
+      extension.pane(m, x - 1.638, x + 1.638, y - 1.147, y - 1.084, 0.163, black)
+    }
+    for (const dx of [-0.61, 0.61]) extension.pane(m, x + dx, x + dx + 0.076, 0.558, 16.494, 0.17, metal)
   }
 }
 
@@ -546,8 +905,8 @@ function works(m: Batch, wood: Batch, labels: Batch, light: Batch, rooms: Batch)
 /** The first six bays face the historic warehouse at 67-69. The coffee
  * shop in the four-bay corner building wraps around into Church Street. */
 function frontShops(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: Batch, rooms: Batch) {
-  const corner: Point = [-30.3, 51.4]
-  const wall = bay([-4.3, 35.2], corner)
+  const corner = moferCorner
+  const wall = frontWall
   const { box, pane, p, len } = wall
   const pitch = len / 10
   const blue = 0x39424b,
@@ -556,7 +915,20 @@ function frontShops(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: 
     gilt = 0xe0ba74
   const rng = random(671)
   const width = 6 * pitch
-  pane(brick, 0, len, -0.08, 12.3, 0.046, 0xffdccb)
+  pane(brick, 0, width, -0.08, 12.3, 0.046, 0xffe0d7)
+  pane(brick, width, len, -0.08, 12.3, 0.046, 0xdfe3ee)
+  const chamfer = bay([-1.7, 35.6], [-4.3, 35.2])
+  chamfer.pane(brick, -0.091, chamfer.len + 0.077, -0.074, 12.31, 0.071, 0xfbd9bf)
+  chamfer.box(m, chamfer.len / 2, 4.258, 0.139, chamfer.len + 0.166, 0.657, 0.324, ash)
+  chamfer.box(m, chamfer.len / 2, 12.134, 0.174, chamfer.len + 0.271, 0.206, 0.319, blue)
+  chamfer.box(m, 1.281, 2.207, 0.145, 0.173, 3.569, 0.216, 0x8e473a)
+  const lane = bay([2.588, 53.754], [-2.7, 36.9])
+  lane.pane(brick, -0.034, lane.len + 0.055, -0.061, 12.31, 0.092, 0xeacaba)
+  for (const x of [3.34, 9.359, 14.139])
+    for (const y of [1.429, 5.182, 8.692]) {
+      lane.pane(glass, x - 0.576, x + 0.576, y, y + 1.736, 0.132, 0x3b4345)
+      lane.pane(m, x - 0.589, x + 0.589, y + 0.803, y + 0.885, 0.147, black)
+    }
   for (const [y, h, d, col] of [
     [0.18, 0.36, 0.22, 0x706860],
     [4.31, 0.71, 0.23, ash],
@@ -577,27 +949,99 @@ function frontShops(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: 
       const base = 4.89 + 3.462 * row
       const h = heritage ? 2.617 : 2.093
       const frame = heritage ? 0xd5cdb2 : 0x39332a
-      const tint = [0x456072, 0x465057, 0x5e605a, 0x686963, 0x39414b][Math.floor(rng() * 5)]
+      const tint = [0x658094, 0x70838b, 0x828481, 0x887e75, 0x526574][Math.floor(rng() * 5)]
       box(m, x, base + h / 2, 0.074, 2 * r + 0.134, h + 0.14, 0.048, 0x302720)
       pane(glass, x - r, x + r, base, base + h, 0.11, tint)
+      if (rng() > 0.52) {
+        const lower = base + h * (0.34 + 0.46 * rng())
+        pane(m, x - r + 0.046, x + r - 0.046, lower, base + h - 0.04, 0.119, 0x9e988c)
+        for (let j = 1; j < 10; j++) {
+          const u = x - r + (2 * r * j) / 10
+          pane(m, u, u + 0.019, lower, base + h - 0.04, 0.123, 0x797571)
+        }
+      }
       box(m, x, base - 0.046, 0.139, 2 * r + 0.24, 0.113, 0.294, sand)
       for (const dx of [-r, r]) box(m, x + dx, base + h / 2, 0.146, jamb, h, 0.083, frame)
       if (heritage) {
         box(m, x, base + h / 2, 0.146, 0.055, h, 0.1, frame)
         box(m, x, base + h * 0.56, 0.145, 2 * r, 0.061, 0.087, frame)
         const arch = (a: number, dy: number): Vec =>
-          p(x + Math.sin(a) * r, base + h - 0.29 + Math.cos(a) * 0.311 + dy, 0.176)
+          p(x + Math.sin(a) * (r + 0.046), base + h - 0.253 + Math.cos(a) * 0.311 + dy, 0.21)
         for (let j = 0; j < 10; j++) {
           const a = (j / 10 - 0.5) * Math.PI,
             b = a + Math.PI * 0.1
-          m.quad(arch(a, 0), arch(b, 0), arch(b, 0.172), arch(a, 0.172), j === 4 ? sand : 0x974e31)
+          m.quad(arch(a, 0), arch(b, 0), arch(b, 0.246), arch(a, 0.246), j % 2 ? 0x934a32 : 0x804433)
+          m.quad(arch(a, 0.253), arch(b, 0.253), arch(b, 0.281), arch(a, 0.281), sand)
           m.rod(arch(a, -0.023), arch(b, -0.023), 0.026, 0.026, frame, 0, 4)
         }
+        const y = base + h
+        m.quad(
+          p(x - 0.077, y + 0.041, 0.222),
+          p(x + 0.077, y + 0.041, 0.222),
+          p(x + 0.152, y + 0.381, 0.222),
+          p(x - 0.152, y + 0.381, 0.222),
+          sand,
+        )
+        for (const dir of [-1, 1])
+          m.rod(p(x, y - 0.241, 0.224), p(x + 0.464 * dir, y + 0.013, 0.22), 0.02, 0.016, frame, 0, 4)
+        box(m, x, y - 0.36, 0.192, 0.113, 0.095, 0.106, gilt)
       } else {
         box(m, x, base + h, 0.15, 2 * r + 0.28, 0.235, 0.194, 0x9e583e)
       }
     }
   }
+  const point = (u: number, d: number): Point => {
+    const [x, , z] = p(u, 0, d)
+    return [x, z]
+  }
+  function blade(u: number, base: number, h: number, key: Panel, reach: number) {
+    box(m, u, base + h + 0.079, reach * 0.5, 0.055, 0.057, reach, black)
+    box(m, u, base + h, 0.122, 0.154, 0.449, 0.083, black)
+    box(m, u, base + h / 2, reach * 0.53, 0.057, h, reach * 0.848, black)
+    for (const s of [-1, 1]) {
+      const face = bay(point(u, s === 1 ? reach : 0), point(u, s === 1 ? 0 : reach))
+      face.pane(labels, 0.055, reach - 0.107, base, base + h, 0.031, key)
+    }
+  }
+  function board(u: number, d: number, key: Panel) {
+    const portable = key === 'wildBoard'
+    const w = portable ? 0.739 : 0.615,
+      h = portable ? 1.264 : 1.06
+    const x = portable ? 0.28 : 0.83,
+      z = -Math.sqrt(1 - x * x)
+    const corner = (s: number) => point(u + (x * s * w) / 2, d + (z * s * w) / 2)
+    const frame = portable ? 0xa5a197 : 0x202222
+    for (const s of [-1, 1]) {
+      const face = bay(corner(-s), corner(s))
+      face.pane(m, 0, w, 0.092, h, 0.227, frame, 0.009)
+      face.pane(labels, 0.032, w - 0.032, 0.141, h - 0.031, 0.22, key, 0.027)
+      for (const x of [0.026, w - 0.026])
+        m.rod(face.p(x, 0.014, 0.252), face.p(x, h, 0.018), 0.025, 0.024, frame, 0, 4)
+      face.box(m, w / 2, 0.075, 0.186, w + 0.042, 0.077, 0.124, frame)
+    }
+  }
+  function guardRail(side: ReturnType<typeof bay>) {
+    const { box, len } = side
+    for (const y of [0.171, 0.964]) box(m, len / 2, y, 0, len, 0.055, 0.052, black)
+    for (let u = 0.07; u < len; u += 0.129) picket(side, m, u, 0, 0.145, 0.829)
+    box(m, 0.014, 0.489, 0, 0.062, 0.967, 0.067, black)
+  }
+  for (const [l, r] of patios) {
+    guardRail(bay(point(l, 1.78), point(r, 1.78)))
+    guardRail(bay(point(l, 0.15), point(l, 1.78)))
+    guardRail(bay(point(r, 1.78), point(r, 0.15)))
+    const u = (l + r) / 2
+    box(m, u, 0.393, 1.14, 0.088, 0.789, 0.089, black)
+    box(m, u, 0.795, 1.14, 0.65, 0.056, 0.595, 0x7f5539)
+    for (const s of [-1, 1]) {
+      box(m, u + s * 0.562, 0.423, 1.106, 0.4, 0.057, 0.466, 0x925832)
+      box(m, u + s * 0.731, 0.657, 1.106, 0.046, 0.504, 0.468, 0x785030)
+      box(m, u + s * 0.562, 0.224, 1.106, 0.055, 0.432, 0.063, black)
+    }
+  }
+  board(signPosition[0], signPosition[1], 'wildBoard')
+  board(6.325, 1.441, 'menuBoard')
+  board(9.318, 0.466, 'localBoard')
   function entrance(x: number, col: number) {
     for (const dx of [-0.926, 0, 0.926]) box(m, x + dx, 1.436, 0.155, 0.109, 2.892, 0.098, col)
     box(m, x, 0.231, 0.149, 1.827, 0.462, 0.112, col)
@@ -630,6 +1074,24 @@ function frontShops(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: 
   }
   for (let j = 0; j <= 6; j++) {
     const x = j * pitch
+    pane(brick, x - 0.268, x + 0.268, 4.753, 11.81, 0.219, 0xebc5b2)
+    for (const s of [-1, 1]) {
+      const u = x + s * 0.268
+      m.quad(
+        p(u, 4.74, 0.079 + s * 0.14),
+        p(u, 4.74, 0.079 - s * 0.14),
+        p(u, 11.83, 0.079 - s * 0.14),
+        p(u, 11.83, 0.079 + s * 0.14),
+        0x854934,
+      )
+      for (const [y, depth, w] of [
+        [11.451, 0.327, 0.132],
+        [11.657, 0.439, 0.168],
+        [11.792, 0.493, 0.176],
+      ]) {
+        box(m, x + s * 0.104, y, depth * 0.41, w, 0.197, depth, blue)
+      }
+    }
     box(m, x, 0.17, 0.162, 0.739, 0.34, 0.327, 0x87796d)
     box(m, x, 0.401, 0.149, 0.617, 0.135, 0.305, sand)
     for (const [y, h, d] of [
@@ -645,7 +1107,13 @@ function frontShops(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: 
       r = pitch / 2 - 0.487
     const door = j === 1 || j === 3 || j === 5
     upper(wall, u, true)
-    pane(rooms, u - r, u + r, door ? 0.041 : 0.568, 3.902, 0.09, j >= 4 ? 'cafe' : 'dining')
+    if (j === 1 || j === 3) {
+      pane(glass, u - r, u + r, 0.046, 3.899, 0.095, 0x342d29)
+      pane(rooms, u - 0.281, u + 0.281, 0.954, 2.447, 0.115, 'dining')
+    } else if (j === 5) {
+      pane(glass, u - r, u + r, 0.046, 3.899, 0.096, 0x52565b)
+      pane(rooms, u - r + 0.265, u + r - 0.331, 0.06, 2.753, 0.119, 'shop')
+    } else pane(rooms, u - r, u + r, 0.568, 3.902, 0.09, j >= 4 ? 'shop' : 'dining')
     const color = j === 3 ? blue : 0xded1b6
     for (const s of [-r, r]) box(m, u + s, 2.073, 0.137, 0.117, 3.77, 0.135, color)
     box(m, u, 2.785, 0.153, 2 * r, 0.087, 0.12, color)
@@ -662,48 +1130,127 @@ function frontShops(m: Batch, glass: Batch, brick: Batch, labels: Batch, light: 
         for (let i = 0; i < 7; i++)
           box(m, u + dx, 1.878 - 0.056 * i, 0.303, 0.219 + rng() * 0.06, 0.011, 0.012, 0x68584a)
       }
+      blade(u - 1.306, 2.037, 1.765, 'tavern', 0.694)
     }
     if (j === 3) {
       pane(labels, u - 0.242, u + 0.242, 2.906, 3.41, 0.314, 'number')
       pane(labels, u - 1.19, u + 1.19, 4.127, 4.46, 0.267, 'local')
-      box(m, u, 3.823, 0.566, 2.051, 0.093, 0.941, blue)
-      pane(labels, u - 1.023, u + 1.023, 2.773, 3.829, 1.049, 'cest')
+      for (const s of [-1, 1]) blade(u + s * 1.226, 2.246, 1.523, 'flag', 0.691)
+      pane(labels, u - 0.154, u + 0.154, 1.001, 1.341, 0.261, 'cest')
     }
     if (j === 4 || j === 5) {
       pane(labels, u - 1.19, u + 1.19, 4.119, 4.466, 0.267, j === 4 ? 'wildlife' : 'established')
       if (j === 4) {
         pane(labels, u - 0.588, u + 0.588, 1.012, 2.233, 0.183, 'thrift')
         pane(labels, u - 0.203, u + 0.203, 2.202, 2.713, 0.171, 'openNeon')
+        pane(labels, u + 0.21, u + 0.808, 2.894, 3.379, 0.209, 'donate')
       }
+      if (j === 5) blade(u + 1.19, 2.539, 0.506, 'wildBlade', 1.025)
     }
   }
   // Four regular warehouse bays over the corner entrance and the
   // shallower lower band on Church. Continue the fascia across the return.
-  const west = bay(corner, [-27.337, 60.958])
+  const west = bay(corner, [1.8, 154.9])
   for (const side of [wall, west]) {
-    const { box, pane } = side
+    const { box, pane, p } = side
     const turn = side === west
     const left = turn ? 0 : width
-    const length = side.len - left,
+    const length = turn ? 10.12 : side.len - left,
       count = turn ? 3 : 4
-    if (turn) pane(brick, 0, length, -0.08, 12.3, 0.046, 0xffdccb)
+    if (turn) pane(brick, 0, length, -0.08, 12.3, 0.046, 0xe5e0e3)
     for (let k = 0; k < count; k++) upper(side, left + ((k + 0.5) * length) / count, false)
     box(m, left + length / 2, 11.951, 0.103, length, 0.244, 0.281, sand)
     box(m, left + length / 2, 12.215, 0.128, length, 0.19, 0.307, 0x4e423b)
-    const doors = left + 1.833
-    const along = turn ? 3.692 : doors + 5.184
-    box(m, left + length / 2, 3.771, 0.13, length + 0.087, 1.088, 0.251, black)
-    pane(labels, along - 3.305, along + 3.305, 3.289, 4.252, 0.273, 'mofer')
-    pane(rooms, along - 2.657, along + 2.657, 0.746, 3.108, 0.095, 'cafe')
-    for (let k = -2; k <= 2; k++) box(m, along + k * 1.326, 1.925, 0.141, 0.08, 2.365, 0.12, black)
-    box(m, along, 0.657, 0.157, 5.581, 0.15, 0.26, sand)
-    box(m, along, 2.792, 0.157, 5.421, 0.111, 0.121, black)
-    if (!turn) {
-      pane(rooms, doors - 1.197, doors + 1.197, 0.037, 3.176, 0.091, 'cafe')
-      entrance(doors, black)
-      box(m, doors, 3.208, 0.668, 2.702, 0.177, 1.315, black)
-      for (const s of [-1, 1]) box(light, doors + 0.892 * s, 3.107, 0.876, 0.137, 0.037, 0.127, 0xfac485)
+    const doors = left + 2.075
+    const signStart = turn ? 0 : left + 4.16
+    const signEnd = turn ? 7.38 : len
+    const along = turn ? 4.783 : signStart + 3.479
+    const half = turn ? 2.095 : 3.061
+    box(m, (signStart + signEnd) / 2, 3.771, 0.13, signEnd - signStart, 1.088, 0.251, black)
+    pane(labels, signStart + 0.091, signEnd - 0.081, 3.274, 4.253, 0.273, 'mofer')
+    for (const y of [3.244, 4.294])
+      box(m, (signStart + signEnd) / 2, y, 0.275, signEnd - signStart, 0.049, 0.075, metal)
+    pane(rooms, along - half, along + half, 0.746, 3.108, 0.095, 'cafe')
+    for (let k = -2; k <= 2; k++) box(m, along + (k * half) / 2, 1.925, 0.141, 0.081, 2.365, 0.119, black)
+    box(m, along, 0.657, 0.157, 2 * half + 0.16, 0.136, 0.26, 0x433932)
+    box(m, along, 2.792, 0.157, 2 * half, 0.111, 0.121, black)
+    for (let u = along - half; u <= along + half; u += 0.191) picket(side, m, u, 0.229, 0.725, 0.786)
+    box(m, along, 1.53, 0.226, half * 2, 0.062, 0.082, black)
+    for (const k of [-1, 0, 1]) {
+      const u = along + k * half * 0.623
+      m.rod(p(u, 3.157, 0.174), p(u, 2.798, 0.174), 0.009, 0.009, metal, 0, 4)
+      m.rod(p(u, 2.847, 0.174), p(u, 2.627, 0.174), 0.039, 0.119, 0x6d482e, 0, 6)
+      light.rod(p(u, 2.619, 0.174), p(u, 2.581, 0.174), 0.078, 0.03, 0xffcca1, 0, 6)
     }
+    if (!turn) {
+      const u = doors
+      // The address at 65 sits under a sloped canopy. The coffee shop's
+      // street entrance is the separate opening beneath its window band.
+      pane(glass, u - 0.704, u + 0.704, 0.26, 2.596, 0.098, 0x474847)
+      pane(m, u - 0.381, u + 0.429, 1.261, 1.777, 0.169, 0x28272c)
+      pane(m, u - 0.324, u + 0.366, 1.416, 1.509, 0.175, 0x76768e)
+      pane(m, u - 0.144, u + 0.212, 1.572, 1.614, 0.182, 0x9d8f7b)
+      for (const y of [0.475, 0.794, 1.111, 1.824])
+        pane(m, u - 0.592, u + 0.618, y, y + 0.029, 0.123, metal)
+      for (const s of [-1, 1]) box(m, u + s * 0.71, 1.384, 0.208, 0.096, 2.422, 0.24, black)
+      for (const y of [0.306, 2.423]) box(m, u, y, 0.164, 1.46, 0.069, 0.116, black)
+      const arc = (i: number, r: number, d: number) =>
+        p(u - Math.cos((i * Math.PI) / 16) * r, 2.591 + Math.sin((i * Math.PI) / 16) * r * 0.79, d)
+      for (let j = 0; j < 16; j++) {
+        const a = arc(j, 0.71, 0.102),
+          b = arc(j + 1, 0.71, 0.102)
+        m.quad(a, p(u, 2.59, 0.101), b, b, 0x2b241e)
+        m.quad(
+          arc(j, 0.71, 0.265),
+          arc(j + 1, 0.71, 0.265),
+          arc(j + 1, 0.893, 0.265),
+          arc(j, 0.893, 0.265),
+          j % 2 ? 0x7e4c3a : 0x92573d,
+        )
+      }
+      pane(labels, u - 0.604, u - 0.316, 1.214, 1.473, 0.212, 'door65')
+      box(m, u + 0.487, 1.187, 0.227, 0.036, 0.535, 0.057, gilt)
+      box(m, u, 0.072, 0.289, 1.711, 0.147, 0.569, 0x5e3125)
+      box(m, u, 0.207, 0.158, 1.642, 0.129, 0.371, 0x844536)
+      pane(m, left + 0.01, signStart - 0.018, 3.404, 4.306, 1.036, black, 0.083)
+      box(m, u, 3.387, 0.56, 4.126, 0.094, 0.972, 0x161717)
+      pane(labels, u - 0.806, u + 0.806, 3.338, 3.575, 1.067, 'address')
+      light.rod(p(u, 3.333, 0.505), p(u, 3.24, 0.505), 0.19, 0.054, 0xffde97, 0, 8)
+      const opening = along - half + 0.566
+      for (let j = 0; j < 3; j++)
+        box(m, opening, 0.105 + j * 0.192, 0.29 - 0.084 * j, 1.093, 0.194, 0.52 - 0.136 * j, 0x563632)
+      pane(labels, along - 1.184, along - 0.438, 0.951, 2.135, 0.271, 'coldBrew')
+    } else {
+      box(m, 1.362, 1.185, 0.145, 1.251, 0.859, 0.255, metal)
+      pane(m, 0.792, 1.923, 0.817, 1.551, 0.279, 0x1b1816)
+      pane(glass, 7.963, 9.328, 1.646, 3.468, 0.096, 0x4b4d44)
+      pane(m, 7.471, 10.121, -0.026, 1.331, 0.102, 0x827267)
+    }
+  }
+  // Church Street's service side has a grey plinth, a service door,
+  // basement lights and interrupted groups of punched brick openings.
+  const back = 35.69
+  west.pane(brick, 10.12, back, -0.05, 12.3, 0.046, 0xe1dad7)
+  west.pane(m, 10.12, back, -0.03, 1.324, 0.093, 0x756a60)
+  west.box(m, (10.12 + back) / 2, 12.171, 0.147, back - 10.12, 0.178, 0.394, 0x463f38)
+  for (const [j, x] of [13.95, 17.426, 20.796, 23.911, 28.61, 31.471, 33.847].entries()) {
+    for (const y of [1.821, 5.006, 8.587]) {
+      const r = j < 4 ? 0.743 : 0.617
+      west.pane(m, x - r - 0.061, x + r + 0.061, y - 0.06, y + 1.836, 0.076, 0x28231d)
+      west.pane(glass, x - r, x + r, y, y + 1.79, 0.09, 0x707981)
+      west.pane(m, x - r, x + r, y + 1.543 - rng() * 0.77, y + 1.805, 0.113, 0x8c8b85)
+      west.box(m, x, y - 0.013, 0.09, 2 * r + 0.219, 0.077, 0.206, 0x796c5d)
+      west.pane(m, x - r, x + r, y + 0.682, y + 0.72, 0.13, metal)
+    }
+    west.pane(glass, x - 0.493, x + 0.493, 0.141, 1.105, 0.123, 0x405360)
+  }
+  west.box(m, 15.35, 1.852, 0.158, 2.184, 3.683, 0.28, 0x242421)
+  west.pane(m, 14.577, 16.132, 0.153, 2.907, 0.317, 0x111715)
+  west.box(m, 15.756, 1.516, 0.421, 0.044, 1.378, 0.073, gilt)
+  west.box(m, 15.34, 3.323, 0.385, 2.166, 0.331, 0.497, black)
+  for (const u of [10.664, 19.085, 25.556, 34.848]) {
+    m.rod(west.p(u, 1.663, 0.237), west.p(u, 12.204, 0.237), 0.086, 0.086, 0x685044, 0, 7)
+    m.rod(west.p(u - 0.771, 0.564, 0.312), west.p(u, 1.663, 0.237), 0.086, 0.086, silver, 0, 7)
   }
 }
 
@@ -748,7 +1295,36 @@ function shopWindows(texture?: Texture) {
   return material
 }
 
-export function createRetail(texture?: Texture, street?: Texture) {
+type ShopSky = { uSky: { value: Texture }; uDay: { value: number }; uDusk: { value: number } }
+
+function streetGlass(sky?: ShopSky) {
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.172, metalness: 0.344 })
+  if (!sky) return material
+  material.customProgramCacheKey = () => 'front-upper-glass-v1'
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uRetailSky: sky.uSky, uRetailDay: sky.uDay, uRetailDusk: sky.uDusk })
+    shader.fragmentShader =
+      'uniform sampler2D uRetailSky; uniform float uRetailDay, uRetailDusk;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+      vec3 eye=transformDirectionByInverseViewMatrix(normalize(vViewPosition),viewMatrix);
+      vec3 n=transformNormalByInverseViewMatrix(normalize(vNormal),viewMatrix);
+      vec3 ray=reflect(-eye,n);
+      vec2 envUV=vec2(fract(atan(ray.z,ray.x)/6.2831853+.21),.5+asin(clamp(ray.y,-1.,1.))/3.14159265);
+      vec3 cloud=textureLod(uRetailSky,envUV,0.).rgb;
+      float facing=max(0.,dot(n,eye));
+      float fresnel=.205+.5*pow(1.-facing,5.);
+      vec3 tint=vec3(.83,.97,1.19)*uRetailDay+vec3(.52,.204,.096)*uRetailDusk;
+      outgoingLight+=tint*cloud*fresnel*smoothstep(-.012,.542,ray.y);
+      #include <opaque_fragment>
+    `,
+      )
+  }
+  return material
+}
+
+export function createRetail(texture?: Texture, street?: Texture, sky?: ShopSky) {
   const group = new Group()
   group.name = 'Front and Wellington retail'
   const m = new Batch(),
@@ -759,8 +1335,10 @@ export function createRetail(texture?: Texture, street?: Texture) {
     light = new Batch(),
     rooms = new Batch()
   pharmacy(m, glass, brick, labels, light, rooms)
+  berczyTerraces(m, glass)
   works(m, wood, labels, light, rooms)
   frontShops(m, glass, brick, labels, light, rooms)
+  basketPairs(m, labels)
   function mapped(b: Batch, material: MeshStandardMaterial) {
     const obj = b.mesh(material, true)
     const uv = []
@@ -787,7 +1365,7 @@ export function createRetail(texture?: Texture, street?: Texture) {
       weathered(new MeshStandardMaterial({ vertexColors: true, roughness: 0.572, metalness: 0.12 }), 0.39),
       true,
     ),
-    glass.mesh(new MeshStandardMaterial({ vertexColors: true, roughness: 0.135, metalness: 0.385 })),
+    glass.mesh(streetGlass(sky)),
     wood.mesh(new MeshStandardMaterial({ vertexColors: true, roughness: 0.728 }), true),
     light.mesh(
       new MeshStandardMaterial({ vertexColors: true, emissive: 0xffc982, emissiveIntensity: 1.66 }),

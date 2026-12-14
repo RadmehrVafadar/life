@@ -60,8 +60,14 @@ test('Toronto bake decodes on the WebXR texture budget with masked interiors and
     return (aux.image.data as Uint8Array)[i + j * aux.image.width]
   }
   assert.ok(detail(1, 110, -59) > detail(1, -92, 35))
-  // The surveyed lantern by the turret casts a distinct pool onto pavement.
-  assert.ok(detail(2, -58.1, 40.4) > 2 * detail(2, -50, 35))
+  // Sample the pavement around the mast. The centre texel is occupied by
+  // the pole's mounting plate and can be shadowed by the street blade.
+  const pool = (x: number, z: number) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const a = (i * Math.PI) / 4
+      return detail(2, x + 0.9 * Math.cos(a), z + 0.9 * Math.sin(a))
+    }).reduce((a, b) => a + b, 0) / 8
+  assert.ok(pool(-58.1, 40.4) > 2 * pool(-50, 35))
   assert.equal(detail(2, -84, 54), 0)
   let disposed = 0
   for (const texture of [volume, ground, aux]) texture.addEventListener('dispose', () => disposed++)

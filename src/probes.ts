@@ -43,12 +43,13 @@ async function load(url: string, signal: AbortSignal) {
 // Call only in immersive mode. The day value is the scene's uDay (0..1).
 // Keep at most this stop's two cubes, together 1 MiB on the GPU with mips.
 export function createProbes() {
-  let active = -1
+  let active = -1,
+    uncovered = false
   let controller: AbortController | undefined
   const cache = new Map<string, Slot>()
 
   function request(index: number, night: boolean, now: number, signal: AbortSignal) {
-    const key = night ? 'night' : 'day'
+    const key = (night ? 'night' : 'day') + (uncovered ? '-heritage' : '')
     const previous = cache.get(key)
     if (previous && now < previous.retry) return previous
     const slot: Slot = { loaded: 0, retry: Infinity }
@@ -68,7 +69,7 @@ export function createProbes() {
     return slot
   }
 
-  return (x: number, z: number, day: number): Probe | undefined => {
+  return (x: number, z: number, day: number, heritage = false): Probe | undefined => {
     let next = -1,
       nearest = 80 * 80
     for (let i = 0; i < places.length; i++) {
@@ -79,11 +80,13 @@ export function createProbes() {
         nearest = distance
       }
     }
-    if (next !== active) {
+    const alternate = next === 0 && heritage
+    if (next !== active || alternate !== uncovered) {
       controller?.abort()
       for (const slot of cache.values()) slot.ready?.texture.dispose()
       cache.clear()
       active = next
+      uncovered = alternate
       controller = next < 0 ? undefined : new AbortController()
     }
     if (!controller) return

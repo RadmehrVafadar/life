@@ -316,6 +316,10 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
     toggle,
     go,
     reset: () => go(stop),
+    clearObstacle: () => {
+      const landing = world.walk.nearest(x, z)
+      if (landing) [x, z] = landing
+    },
     enterXR,
     pause: (value: boolean) => {
       paused = value

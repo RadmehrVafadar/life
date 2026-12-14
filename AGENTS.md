@@ -16,9 +16,13 @@ npm run build                          # Type-check and build the static site
 npm run test:e2e                       # Exercise the production build with Playwright
 uv run tools/geo.py                    # Refresh municipal map layers
 uv run tools/geoshops.py               # Rebuild business names after the map
+uv run tools/streets.py                # Rebuild street furniture, speed data and cycle tracks
+node tools/panels.mjs                  # Draw sign and wayfinding atlases after streets.py
+node tools/traffic.mjs                 # Fit traffic paths to the updated survey and cycle lanes
 node tools/geo-pavement.mjs            # Generate the pavement atlas
 node tools/bake.mjs                    # Regenerate diffuse transport with EMBREE_ROOT set
 node tools/probes.mjs http://127.0.0.1:5177  # Capture stop reflections from a running dev server
+node tools/angles.mjs http://127.0.0.1:5177 .cache/check 15  # Inspect eight headings at 15:00
 ```
 
 ## Repo map
@@ -41,6 +45,7 @@ docs/                Concept notes and material provenance
 - **Use metres with X east and Z south.** A sign error mirrors the survey or reverses headset movement.
 - **Keep procedural geometry deterministic.** The contact bake identifies batches by their local vertices.
 - **Use the same omissions in the baker and the city.** Duplicated survey solids can seal arches or shadow a replacement building.
+- **Keep surface clearance tests with the model.** Check new obstacles against footpaths, vehicle tracks and cycle lanes.
 - **Keep the stereo pass direct.** The browser owns the immersive framebuffer and the pose of each eye.
 - **Run the build before the browser tests.** They serve the files in `dist`.
 

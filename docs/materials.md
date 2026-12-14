@@ -34,6 +34,14 @@ The brick shader layers vertical streaks and dirt over the courses.
 The harbour water uses filtered, rotating samples from a periodic wave slope field.
 Road and sidewalk wear includes repair patches, leaves, oil, grit and cracks.
 
+Two 2048 by 2048 WebP sheets supply the small text and printed graphics on street furniture.
+The [sign sheet](../public/textures/signs.webp) includes street names, posted limits, cycling plates and bin graphics.
+Each [wayfinding panel](../public/textures/to360.webp) uses its own crop of the local street, park and water geometry.
+The drawings are interpretations of the street graphics.
+The walk symbols, countdown digits and bicycle signals use LED masks in the fragment shader, avoiding a new texture upload on each tick.
+Nearby trees use branching trunks, bark grain and clusters of leaf geometry.
+The pedestrian models vary their faces, clothing, gait and carried items across shared rigs.
+
 ## Key files
 
 - [Street surfaces](../src/surfaces.ts) implement shading and atlas selection.
@@ -41,6 +49,9 @@ Road and sidewalk wear includes repair patches, leaves, oil, grit and cracks.
 - [Gooderham materials](../src/flatiron/materials.ts) add local weathering.
 - [Pavement](../src/pavement.ts) places decals from [the generated atlas](../public/textures/pavement.webp).
 - [The decal generator](../tools/geo-pavement.mjs) rebuilds the atlas with `node tools/geo-pavement.mjs`.
+- [Street panel generator](../tools/panels.mjs) redraws the signs and maps with `node tools/panels.mjs`.
+- [Signal masks](../src/crossing.ts) animate the hand, walk symbol, timer and bicycle lenses.
+- [Trees](../src/trees.ts) and [pedestrians](../src/peopleModel.ts) generate local geometry and surface variation.
 
 ## Decisions and gotchas
 

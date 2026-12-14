@@ -9,12 +9,15 @@ import { createProbes } from '../src/probes.ts'
 test('each landing has two distinct cube maps in WebGL face order, together below 600 kB', async () => {
   const dir = new URL('../public/reflections/', import.meta.url)
   const names = (await readdir(dir)).filter((name) => name.endsWith('.webp'))
-  assert.equal(names.length, places.length * 2)
+  assert.equal(names.length, (places.length + 1) * 2)
   let bytes = 0
-  for (const [index, stop] of places.entries()) {
+  for (const [i, stop] of [...places, places[0]].entries()) {
+    const heritage = i === places.length
+    const index = heritage ? 0 : i
     const means = []
     for (const phase of ['day', 'night']) {
-      const file = await readFile(new URL(`${index}-${phase}.webp`, dir))
+      const file = await readFile(new URL(`${index}-${phase}${heritage ? '-heritage' : ''}.webp`, dir))
+      if (heritage) assert.ok(!file.equals(await readFile(new URL(`0-${phase}.webp`, dir))))
       bytes += file.length
       const { data, info } = await sharp(file).greyscale().raw().toBuffer({ resolveWithObject: true })
       const n = 128
@@ -91,16 +94,21 @@ test('XR maps load on demand, fade through twilight, and release old faces on te
   assert.equal(night.weight, 1)
   assert.notEqual(night.texture, day.texture)
   assert.equal(closed, 2)
-  assert.equal(probe(places[1].x, places[1].z, 0), undefined)
+  assert.equal(probe(x, z, 0, true), undefined)
   assert.equal(closed, 14)
+  await flush()
+  assert.notEqual(probe(x, z, 0, true)?.texture, night.texture)
+  assert.equal(probe(places[1].x, places[1].z, 0, true), undefined)
+  assert.equal(closed, 21)
   assert.deepEqual(sent, [
     '/reflections/0-day.webp',
     '/reflections/0-night.webp',
+    '/reflections/0-night-heritage.webp',
     '/reflections/1-night.webp',
   ])
   assert.equal(probe(1500, 1700, 0), undefined)
   await flush()
-  assert.equal(closed, 15)
+  assert.equal(closed, 22)
 })
 
 test('an unavailable map falls back to the sky without a fetch on each frame', async (t) => {
