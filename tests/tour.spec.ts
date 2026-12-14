@@ -1,0 +1,283 @@
+﻿import { test, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import sharp from 'sharp'
+import type { XRDevice } from 'iwer'
+import { places } from '../src/geo.ts'
+
+declare global {
+  interface Window {
+    device: XRDevice
+  }
+}
+type Info = {
+  x: number
+  y: number
+  z: number
+  triangles: number
+  calls: number
+  low: boolean
+  fps: number
+  geometries: number
+  hour: number
+  yaw: number
+  sun: number
+}
+const stats = async (p: Page): Promise<Info> => JSON.parse(await p.locator('output').innerText())
+async function load(p: Page) {
+  const errors: string[] = []
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 1200))
+  })
+  await p.goto('/?stats')
+  await expect(p.locator('#loading')).toBeHidden({ timeout: 80000 })
+  await expect(p.locator('output')).toContainText('triangles')
+  return errors
+}
+async function capture(page: Page, name: string) {
+  await page.screenshot({ path: test.info().outputPath(`${name}.jpg`), quality: 93 })
+}
+test('the road has textured aggregate without high-frequency glitter at walking height', async ({
+  page,
+}) => {
+  const errors = await load(page)
+  await page.locator('#help').click()
+  await page.locator('#quality').selectOption('high')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('h')
+  // Fixed 1200 x 750 camera. Sample the roadway below the crosswalk,
+  // away from the passing streetcar, bench, metal grate and UI.
+  const width = 560,
+    height = 65
+  const patch = await page.screenshot({ clip: { x: 43, y: 628, width, height } })
+  const data = await sharp(patch).greyscale().raw().toBuffer()
+  let difference = 0
+  for (let i = width; i < data.length; i++) difference += Math.abs(data[i] - data[i - width])
+  const contrast = difference / (data.length - width)
+  console.log('Asphalt vertical pixel contrast', contrast)
+  expect(contrast).toBeGreaterThan(1)
+  expect(contrast).toBeLessThan(10)
+  // Sunlight should pick out the raised edges of the foreground drain,
+  // leaving the cast iron and the gaps between its bars readable.
+  const cover = await page.screenshot({ clip: { x: 336, y: 738, width: 28, height: 7 } })
+  const levels = await sharp(cover).greyscale().raw().toBuffer()
+  expect(levels.filter((v) => v > 240).length / levels.length).toBeLessThan(0.16)
+  expect(Math.max(...levels) - Math.min(...levels)).toBeGreaterThan(10)
+  expect(errors).toEqual([])
+})
+test('walk, fly and land, pan across the survey, jump to every landmark', async ({ page }) => {
+  const errors = await load(page)
+  const start = await stats(page)
+  await capture(page, 'start')
+  await page.keyboard.down('w')
+  await expect.poll(async () => (await stats(page)).x).toBeLessThan(start.x - 0.38)
+  await page.keyboard.up('w')
+  await page.keyboard.press('f')
+  await expect(page.locator('#travel')).toHaveText(/Land/)
+  await page.keyboard.down('e')
+  await expect.poll(async () => (await stats(page)).y).toBeGreaterThan(4)
+  await page.keyboard.up('e')
+  await page.keyboard.press('f')
+  await expect.poll(async () => (await stats(page)).y).toBeLessThan(2)
+  await page.getByRole('button', { name: 'Map', exact: true }).click()
+  await capture(page, 'map')
+  await page.getByLabel('Zoom out').click()
+  await page.getByLabel('Zoom in').click()
+  const map = page.locator('#map')
+  const box = await map.boundingBox()
+  if (!box) throw Error('Map has no layout')
+  await page.mouse.move(box.x + 180, box.y + 180)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 200, box.y + 220)
+  await page.mouse.up()
+  await expect(page.locator('#atlas')).toBeVisible()
+  await map.click({ position: { x: 160, y: 160 } })
+  await expect(page.locator('#atlas')).toBeHidden()
+  for (const [i, p] of places.entries()) {
+    await page.keyboard.press('m')
+    await page.locator('#stops button').nth(i).click()
+    await expect
+      .poll(async () => {
+        const s = await stats(page)
+        return Math.hypot(s.x - p.x, s.z - p.z)
+      })
+      .toBeLessThan(2)
+    await expect(page.locator('#street-name')).toHaveText(i ? p.label : 'Front St E & Church St')
+    await page.waitForTimeout(250)
+    console.log(p.label, await stats(page))
+    await capture(page, `stop-${i}`)
+  }
+  await page.locator('#help').click()
+  await page.locator('#quality').selectOption('low')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stats(page)).low).toBe(true)
+  await page.getByLabel('City sound').click()
+  await expect(page.getByLabel('City sound')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('City sound').click()
+  expect(errors).toEqual([])
+})
+
+test('sky drag changes daylight continuously while dragging a building turns the camera', async ({
+  page,
+}) => {
+  const errors = await load(page)
+  const base = await stats(page)
+  await page.mouse.move(319, 129)
+  await page.mouse.down()
+  await page.mouse.move(545, 129, { steps: 8 })
+  await expect(page.locator('#time-hud')).toBeVisible()
+  await page.mouse.up()
+  await expect.poll(async () => (await stats(page)).sun).toBeLessThan(-0.27)
+  const night = await stats(page)
+  expect(night.yaw).toBe(base.yaw)
+  await capture(page, 'night')
+  await page.mouse.move(590, 359)
+  await page.mouse.down()
+  await page.mouse.move(721, 360, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await stats(page)).yaw).toBeLessThan(base.yaw - 0.2)
+  expect((await stats(page)).hour).toBe(night.hour)
+  await page.keyboard.press('r')
+  await page.locator('#help').click()
+  await page.locator('#solar').fill('780')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stats(page)).sun).toBeGreaterThan(0.53)
+  await capture(page, 'midday')
+  await page.keyboard.press('BracketRight')
+  await expect.poll(async () => (await stats(page)).hour).toBe(13.25)
+  expect(errors).toEqual([])
+})
+
+test('Quest 3 emulation renders stereo, tracks head pose and uses both Touch controllers', async ({
+  page,
+}) => {
+  const runtime = readFileSync('node_modules/iwer/build/iwer.min.js', 'utf8')
+  await page.addInitScript({
+    content: `${runtime}\nwindow.device=new IWER.XRDevice(IWER.metaQuest3);device.stereoEnabled=true;device.installRuntime({forceInstall:true});`,
+  })
+  const errors = await load(page)
+  const base = await stats(page)
+  await page.locator('#vr').click()
+  await expect(page.locator('body')).toHaveClass(/immersive/)
+  await page.waitForTimeout(1100)
+  console.log('First XR view', await stats(page), errors)
+  await capture(page, 'stereo')
+  expect((await stats(page)).triangles).toBeLessThan(550000)
+  expect(
+    await page.evaluate(() => window.device.activeSession?.inputSources.length),
+  ).toBeGreaterThanOrEqual(2)
+  await page.evaluate(() => {
+    const hand = window.device.controllers.right
+    if (!hand) throw Error('Missing right Touch controller')
+    hand.quaternion.set(Math.sin(0.55), 0, 0, Math.cos(0.55))
+    hand.updateButtonValue('trigger', 1)
+  })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => {
+    const hand = window.device.controllers.right
+    if (!hand) throw Error('Missing right Touch controller')
+    hand.quaternion.set(
+      Math.sin(0.55) * Math.cos(0.4),
+      -Math.sin(0.4) * Math.cos(0.55),
+      Math.sin(0.4) * Math.sin(0.55),
+      Math.cos(0.4) * Math.cos(0.55),
+    )
+  })
+  await expect.poll(async () => (await stats(page)).hour).toBeGreaterThan(base.hour + 1)
+  await page.evaluate(() => window.device.controllers.right?.updateButtonValue('trigger', 0))
+  const afterSweep = await stats(page)
+  expect(afterSweep.yaw).toBeCloseTo(base.yaw, 2)
+  expect(afterSweep.sun).toBeLessThan(0.05)
+  await page.evaluate(() => {
+    window.device.position.x += 0.56
+  })
+  await expect
+    .poll(async () => {
+      const p = await stats(page)
+      return Math.hypot(base.x - p.x, base.z - p.z)
+    })
+    .toBeGreaterThan(0.4)
+  await page.evaluate(() => window.device.controllers.left?.updateAxes('thumbstick', 0, -1))
+  await expect
+    .poll(async () => {
+      const p = await stats(page)
+      return Math.hypot(base.x - p.x, base.z - p.z)
+    })
+    .toBeGreaterThan(1)
+  await page.evaluate(() => {
+    window.device.controllers.left?.updateAxes('thumbstick', 0, 0)
+    window.device.controllers.right?.updateButtonValue('a-button', 1)
+    window.device.controllers.right?.updateAxes('thumbstick', 0, -1)
+  })
+  await expect.poll(async () => (await stats(page)).y).toBeGreaterThan(3)
+  await page.evaluate(() => {
+    window.device.controllers.right?.updateAxes('thumbstick', 1, 0)
+    window.device.controllers.right?.updateButtonValue('a-button', 0)
+  })
+  await page.waitForTimeout(300)
+  await page.evaluate(() => {
+    window.device.controllers.right?.updateAxes('thumbstick', 0, 0)
+    window.device.controllers.right?.updateButtonValue('b-button', 1)
+  })
+  await expect.poll(async () => (await stats(page)).x).toBeLessThan(-530)
+  console.log('Second XR view', await stats(page))
+  const last = await stats(page)
+  await page.evaluate(() => window.device.activeSession?.end())
+  await expect(page.locator('.hud')).toBeVisible()
+  await expect(page.getByLabel('Enter VR')).toBeEnabled()
+  await page.waitForTimeout(500)
+  const desktop = await stats(page)
+  expect(Math.hypot(last.x - desktop.x, last.z - desktop.z)).toBeLessThan(0.18)
+  expect(errors).toEqual([])
+})
+
+test('small touch screen shows the map and flight controls without overflow', async ({ browser }) => {
+  const p = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 1,
+  })
+  const errors = await load(p)
+  const start = await stats(p)
+  const session = await p.context().newCDPSession(p)
+  for (const [type, x] of [
+    ['touchStart', 144],
+    ['touchMove', 255],
+    ['touchEnd', 0],
+  ] as const) {
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: 143 }] : [] })
+  }
+  await expect.poll(async () => (await stats(p)).hour).not.toBe(start.hour)
+  await session.detach()
+  // Chromium sometimes drops click just after a fling, even when both
+  // pointer events arrive on the button. Force that case on every run.
+  await p.locator('#travel').evaluate((button) => {
+    const box = button.getBoundingClientRect()
+    for (const type of ['pointerdown', 'pointerup']) {
+      button.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerType: 'touch',
+          pointerId: 47,
+          isPrimary: true,
+          clientX: box.x + box.width / 2,
+          clientY: box.y + box.height / 2,
+        }),
+      )
+    }
+  })
+  await expect(p.getByLabel('Ascend')).toBeVisible({ timeout: 3500 })
+  await p.locator('#travel').tap()
+  await expect(p.getByLabel('Ascend')).toBeHidden()
+  await p.locator('#travel').tap()
+  await expect(p.getByLabel('Ascend')).toBeVisible()
+  await capture(p, 'phone')
+  await p.locator('#atlas-button').tap()
+  await capture(p, 'phone-map')
+  expect(await p.locator('#atlas').evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1)
+  await p.locator('#stops button').nth(1).tap()
+  await expect(p.locator('#street-name')).toHaveText(places[1].label)
+  expect(errors).toEqual([])
+  await p.close()
+})

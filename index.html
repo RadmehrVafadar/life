@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151c21">
+<meta name="description" content="Walk, fly or step into VR on downtown Toronto streets. Drag the sky to move from sunrise to night.">
+<title>Toronto · Street Level</title>
+<link rel="icon" href="/toronto.svg">
+<link rel="stylesheet" href="/src/ui.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="city-icon" viewBox="0 0 40 40"><path d="M2 34h36M5 34V22h6V12h4v22m0-9h3m-9 1v8m11-1 1.7-15-2-1v-3h2L23 4l1.3 10h2v3l-2 1L26 33m1.4-7v-7h5v7m-6 7c.7-7.5 10-7.5 10.8 0M20 15.5h6"/></symbol>
+<symbol id="map-icon" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="plane" viewBox="0 0 24 24"><path d="m3 10 18-7-7 18-3-8zm8 3L21 3"/></symbol>
+<symbol id="walk" viewBox="0 0 24 24"><circle cx="13.4" cy="4" r="2"/><path d="m6 21 4-6 2-7 3 4 4 1M5 13l1-3 6-2m-2 7 4 1 2 5"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M4 5h16q2 0 2 3v8q0 3-3 3h-2q-2 0-3-2l-1-2q-1-2-2 0l-1 2q-1 2-3 2H5q-3 0-3-3V8q0-3 2-3Z"/><path d="M6 10h2m8 0h2"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/></symbol>
+</defs></svg>
+<canvas id="street" aria-label="Toronto 3D street scene"></canvas>
+<div id="loading" role="status">
+ <section><svg><use href="#city-icon"/></svg><h1>Toronto</h1><progress max="100" value="12"></progress><p>Loading downtown…</p><button id="retry" hidden class="glass">Reload</button></section>
+</div>
+<div class="hud" hidden>
+ <div class="top">
+  <button id="location" class="glass" title="Choose a starting point" aria-label="Change location">
+   <svg><use href="#city-icon"/></svg><span><b>Toronto</b><small id="street-name">Front St E &amp; Church St</small></span>
+  </button>
+  <div class="actions">
+   <button class="glass" id="atlas-button" title="Map (M)" aria-label="Map"><svg><use href="#map-icon"/></svg><span>Map</span></button>
+   <button class="circle" id="sound" aria-label="City sound" title="City sound" aria-pressed="false"><svg viewBox="0 0 24 24"><use href="#speaker"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
+   <button class="circle" id="help" title="Controls and settings" aria-label="Controls and settings"><svg viewBox="0 0 24 24"><path d="M8.4 8a3.7 3.7 0 1 1 5.4 3.3Q12 12 12 14.2m0 4v.25" stroke-width="2.3"/></svg></button>
+   <button class="glass" id="vr" aria-label="Enter VR" hidden><svg><use href="#eye"/></svg><span>Enter VR</span></button>
+  </div>
+ </div>
+ <div class="bottom">
+  <button class="glass" id="travel" aria-label="Fly" title="Toggle flight (F)" aria-pressed="false"><svg><use href="#plane"/></svg><span>Fly</span><span id="height" hidden></span></button>
+  <div class="glass" id="hint">
+   <span class="desk"><kbd>WASD</kbd> Move</span>
+   <span class="desk">Drag to look</span><span class="desk">Drag sky for time</span>
+   <span class="desk" id="flight-keys"><kbd>F</kbd> Fly</span>
+   <span class="touch">Drag left to move, right to look. Swipe the sky for time.</span>
+  </div>
+  <button id="compass" title="Return to starting point (R)" aria-label="Return to starting point"><span id="rotor"><b>N</b><svg viewBox="0 0 24 36"><path fill="#ff8062" d="M12 2 19 18 12 16 5 18Z"/><path fill="#fff" d="M12 34 19 18 12 20 5 18Z"/></svg></span></button>
+ </div>
+ <div id="elevation" hidden><button class="circle" data-lift="1" aria-label="Ascend"><svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg></button><button class="circle" data-lift="-1" aria-label="Descend"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></div>
+ <div class="glass" id="notice" role="status" hidden></div>
+ <div class="glass" id="time-hud" hidden>
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+  <time></time>
+ </div>
+</div>
+<div id="stick"><span></span></div>
+<dialog id="atlas" aria-labelledby="map-heading"><section>
+ <header><h2 id="map-heading">Downtown Toronto</h2><button class="circle" data-close aria-label="Close map"><svg><use href="#cross"/></svg></button></header>
+ <div id="map-body">
+  <div id="map-wrap"><canvas id="map" aria-label="Downtown Toronto. Select a street or a numbered stop."></canvas><div id="map-controls"><button class="circle" id="minus" aria-label="Zoom out">−</button><button class="circle" id="plus" aria-label="Zoom in">+</button></div></div>
+  <div id="stops"></div>
+ </div>
+ <p id="map-hint">Pick a stop or tap a street to go there. Drag the map to pan.</p>
+ <footer><a id="reference" target="_blank" rel="noopener noreferrer">Check this view in Google Street View</a></footer>
+</section></dialog>
+<dialog id="guidance" aria-labelledby="help-heading"><section>
+ <header><h2 id="help-heading">Controls</h2><button class="circle" data-close aria-label="Close controls"><svg><use href="#cross"/></svg></button></header>
+ <dl class="desk">
+ <dt>Walk or fly</dt><dd><kbd>W A S D</kbd></dd>
+ <dt>Look around</dt><dd>Drag or arrow keys</dd>
+ <dt>Lock the pointer</dt><dd>Double-click</dd>
+ <dt>Fly or land</dt><dd><kbd>F</kbd></dd>
+ <dt>Climb or descend</dt><dd><kbd>E</kbd> / <kbd>Q</kbd></dd>
+ <dt>Move faster</dt><dd><kbd>Shift</kbd></dd>
+ <dt>Map / reset / hide UI</dt><dd><kbd>M</kbd> / <kbd>R</kbd> / <kbd>H</kbd></dd>
+ </dl>
+ <p class="touch">Drag on the left to move and on the right to look. Tap Fly to reveal altitude controls.</p>
+ <label id="solar-label" for="solar">Time of day <time></time></label>
+ <input type="range" id="solar" min="0" max="1439" step="1" value="1020">
+ <p>Drag the sky left or right to change the time. The [ and ] keys step by 15 minutes.</p>
+ <h3>Quest 3</h3>
+ <p>Open this page in Quest Browser and select Enter VR. Walk in your play space or move with the left stick. Push the right stick sideways to turn.</p>
+ <p>Press A to fly or land, then use the right stick for height. Hold the left grip for speed. Press B to visit the next stop.</p>
+ <p>Point either controller at open sky, hold the trigger and sweep sideways to change the time.</p>
+ <label id="settings">Graphics<select id="quality"><option value="auto">Automatic</option><option value="high">Cinematic</option><option value="low">Performance</option></select></label>
+ <footer>Contains information licensed under the <a href="https://open.toronto.ca/open-data-licence/" target="_blank" rel="noopener">Open Government Licence – Toronto</a>. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Sky by <a href="https://polyhaven.com/a/evening_road_01_puresky" target="_blank" rel="noopener">Poly Haven</a>. <a href="/data/sources.json" target="_blank" rel="noopener">Data sources</a>.<br>Buildings, businesses and street details are approximations.</footer>
+</section></dialog>
+<script type="module" src="/src/main.ts"></script>
+</body></html>

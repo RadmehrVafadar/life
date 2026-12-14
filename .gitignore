@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.sites-runtime/
+playwright-report/
+test-results/
+.cache/
+.env*
+__pycache__/
+*.pyc
+*.exe
+*.obj
+*.dll

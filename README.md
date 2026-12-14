@@ -1,5 +1,41 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+# Toronto Street Level
 
-# Life
+Walk downtown Toronto in a browser, fly above the skyline or step into the city in WebXR.
 
-Created in [T3 Code](https://t3.codes).
+![Looking west at the Gooderham Building in the late afternoon](docs/images/front.jpg)
+
+## Features
+
+- Explore a 4.5 by 4.4 km survey of downtown, including part of Lake Ontario.
+- Visit seven stops from Front and Church to Simcoe WaveDeck, or choose a street on the map.
+- Drag open sky horizontally to move through sunrise, afternoon, twilight and night.
+- Use keyboard, touch or tracked VR controllers to walk and fly at a scale of one metre per world unit.
+- See precomputed diffuse light, moving shadows, illuminated shop windows and reflections.
+
+## Quick start
+
+Use Node.js 24 and a browser with WebGL 2.
+The map, materials, lighting and reflection captures are included.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite.
+Use WASD and drag to look around, F for flight and M for the map.
+For VR, serve the build over HTTPS and select **Enter VR** in Meta Quest Browser.
+
+The most detailed reconstruction is around the Gooderham Building.
+Street features combine different reference dates and procedural interpretation.
+
+![Night lighting on Front Street](docs/images/night.jpg)
+
+## Docs
+
+- [Controls, graphics settings and tests](docs/navigation.md)
+- [City survey, sources and accuracy](docs/world.md)
+- [Lighting and offline bake](docs/lighting.md)
+- [Materials and texture prompts](docs/materials.md)
+
+Contains information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/) and data from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
