@@ -1,175 +1,291 @@
 import type { World } from './world.ts'
 import type { Controls, Pose } from './controls.ts'
-import { geo, places } from './geo.ts'
+import { geo, nearestStreet, places, type Point } from './geo.ts'
 import { el, context2D } from './dom.ts'
+import { basemap, labels, position, trail } from './cartography.ts'
+import { type Destination, directory, metres, sights } from './mapSearch.ts'
+import { MapView, mapGestures } from './mapView.ts'
+import { createRouter } from './routing.ts'
 
-export function atlas(world: World, controls: Controls, dialog: HTMLDialogElement) {
+const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+  Math.hypot(a.x - b.x, a.z - b.z)
+const arrival = 10
+function lengthOf(path: Point[]) {
+  let sum = 0
+  for (let i = 1; i < path.length; i++) {
+    sum += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])
+  }
+  return sum
+}
+
+export function atlas(
+  world: World,
+  controls: Controls,
+  dialog: HTMLDialogElement,
+  notify: (message: string) => void,
+) {
+  const { city, walk } = world
   const canvas = el<HTMLCanvasElement>('#map')
   const ctx = context2D(canvas)
-  const bg = document.createElement('canvas')
-  const g = context2D(bg)
-  bg.width = 2250
-  bg.height = 2200
-  const city = world.city
-  const [minX, minZ, maxX, maxZ] = city.bounds
-  g.fillStyle = '#273239'
-  g.fillRect(0, 0, bg.width, bg.height)
-  g.scale(0.5, 0.5)
-  g.translate(-minX, -minZ)
-  function path(points: number[]) {
-    g.moveTo(points[0], points[1])
-    for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
-  }
-  function areas(rings: number[][], color: string) {
-    g.fillStyle = color
-    for (const p of rings) {
-      g.beginPath()
-      path(p)
-      g.closePath()
-      g.fill()
-    }
-  }
-  areas(city.parks, '#3d604f')
-  areas(city.water, '#174864')
-  areas(
-    city.buildings.map(([, p]) => p),
-    '#414d55',
-  )
-  for (const [, k, w, p] of city.roads) {
-    g.lineWidth = Math.max(w * 0.8, 3.4)
-    g.strokeStyle =
-      k === 'highway' ? '#9b9387' : k === 'major' ? '#9aa8ac' : k === 'minor' ? '#809198' : '#536269'
-    g.beginPath()
-    path(p)
-    g.stroke()
-  }
-  let pose: Pose
-  let cx = -480,
-    cz = 285,
-    zoom = 1,
-    scale = 1,
-    w = 1,
-    h = 1
+  const view = new MapView(city.bounds)
   const list = el('#stops')
+  const search = el<HTMLInputElement>('#map-search')
   const hint = el('#map-hint')
   const originalHint = hint.textContent
-  function teleport(i: number, point?: [number, number]) {
-    if (controls.go(i, point)) dialog.close()
-    else hint.textContent = 'No accessible street nearby. Tap a spot on land inside the map.'
-  }
-  const buttons = places.map(({ label, area }, i) => {
-    const el = document.createElement('button')
-    el.innerHTML = `<i>${i + 1}</i><span>${label}<small>${area}</small></span>`
-    el.onclick = () => teleport(i)
-    list.appendChild(el)
-    return el
-  })
+  const pin = el('#pin')
+  const directions = el<HTMLButtonElement>('#directions')
+  const go = el<HTMLButtonElement>('#go')
+  const ruler = el('#map-scale')
+  const inset = el('#navigation')
+  const mini = context2D(el<HTMLCanvasElement>('#mini'))
+  const small = new MapView(city.bounds)
+  small.width = small.height = 104
+  small.scale = 0.61
+  mini.scale(2, 2)
+
+  // The scene and the XR tour can run without ever building a map or routing graph.
+  let base: ReturnType<typeof basemap>
+  let find: ReturnType<typeof directory>
+  let route: ReturnType<typeof createRouter>
+  let hit: ReturnType<typeof labels>
+  let pose: Pose
+  let results: Destination[] = []
+  let selected: Destination | undefined
+  let preview: Point[] | undefined
+  let active: Destination | undefined
+  let path: Point[] | undefined
+  let lastFix: Pose
+  let lastPose: Pose | undefined
+  let lastDraw = -1
+
   function render() {
     if (!dialog.open || !pose) return
-    w = canvas.clientWidth
-    h = canvas.clientHeight
-    canvas.width = 2 * w
-    canvas.height = 2 * h
-    ctx.scale(2, 2)
-    scale = Math.min(w / 2070, h / 2170) * zoom
-    const tx = (x: number) => (x - cx) * scale + w / 2,
-      tz = (z: number) => (z - cz) * scale + h / 2
-    ctx.fillStyle = '#192227'
-    ctx.fillRect(0, 0, w, h)
-    ctx.drawImage(bg, tx(minX), tz(minZ), (maxX - minX) * scale, (maxZ - minZ) * scale)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    for (const [x, z, text] of [
-      [-720, -660, 'DOWNTOWN'],
-      [325, 270, 'OLD TOWN'],
-      [-1600, 210, 'ENTERTAINMENT'],
-      [-245, 1210, 'LAKE ONTARIO'],
-    ] as const) {
-      ctx.fillStyle = '#d8e2e1b8'
-      ctx.font = '500 11px system-ui'
-      ctx.fillText(text, tx(x), tz(z))
+    const { width, height, scale } = view
+    if (canvas.width !== width * 2 || canvas.height !== height * 2) {
+      canvas.width = width * 2
+      canvas.height = height * 2
     }
-    places.forEach((p, i) => {
-      const x = tx(p.x),
-        z = tz(p.z),
-        active = Math.hypot(p.x - pose.x, p.z - pose.z) < 52
-      buttons[i].classList.toggle('active', active)
-      ctx.beginPath()
-      ctx.arc(x, z, 11, 0, Math.PI * 2)
-      ctx.fillStyle = active ? '#ffcc87' : '#f3eeea'
-      ctx.strokeStyle = '#263238'
-      ctx.lineWidth = 1.6
-      ctx.fill()
-      ctx.stroke()
-      ctx.fillStyle = '#1f2c31'
-      ctx.font = 'bold 12px system-ui'
-      ctx.fillText(String(i + 1), x, z)
-    })
-    ctx.save()
-    ctx.translate(tx(pose.x), tz(pose.z))
-    ctx.rotate(-pose.yaw)
-    ctx.beginPath()
-    ctx.moveTo(0, -27)
-    ctx.lineTo(-6, -14)
-    ctx.lineTo(6, -14)
-    ctx.closePath()
-    ctx.fillStyle = '#ffcc87'
-    ctx.fill()
-    ctx.lineWidth = 1
-    ctx.strokeStyle = '#392812'
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(0, 0, 14, 0, Math.PI * 2)
-    ctx.strokeStyle = '#ffcc87'
-    ctx.lineWidth = 2
-    ctx.stroke()
-    ctx.restore()
+    ctx.setTransform(2, 0, 0, 2, 0, 0)
+    base(ctx, view)
+    if (preview) trail(ctx, view, preview)
+    hit = labels(ctx, view, city.roads, pose, selected, preview)
+    const metresAcross = [10, 20, 50, 100, 200, 500, 1000, 2000].filter((n) => n * scale <= 80).at(-1) ?? 10
+    ruler.style.width = `${metresAcross * scale}px`
+    ruler.textContent = metres(metresAcross)
   }
-  const zoomBy = (ratio: number) => {
-    zoom = Math.max(0.44, Math.min(9, zoom * ratio))
+
+  function frame() {
+    view.width = canvas.clientWidth
+    view.height = canvas.clientHeight
+    if (selected) {
+      const points = preview ?? [
+        [pose.x, pose.z],
+        [selected.x, selected.z],
+      ]
+      const xs = points.map((p) => p[0]),
+        zs = points.map((p) => p[1])
+      view.fit(
+        [Math.min(...xs) - 100, Math.min(...zs) - 100, Math.max(...xs) + 100, Math.max(...zs) + 100],
+        Math.min(52, view.height / 6),
+      )
+    } else {
+      view.fit([-1510, -640, 470, 1320])
+      const [x, y] = view.screen(pose.x, pose.z)
+      if (x < 32 || y < 32 || x > view.width - 32 || y > view.height - 32) view.center(pose.x, pose.z)
+    }
     render()
   }
-  el('#plus').onclick = () => zoomBy(1.45)
-  el('#minus').onclick = () => zoomBy(1 / 1.45)
-  canvas.onwheel = (e) => {
-    e.preventDefault()
-    zoomBy(e.deltaY > 0 ? 0.8 : 1.25)
-  }
-  let startX = 0,
-    startY = 0,
-    startCX = 0,
-    startCZ = 0
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId)
-    startX = e.clientX
-    startY = e.clientY
-    startCX = cx
-    startCZ = cz
-  }
-  canvas.onpointermove = (e) => {
-    if (!canvas.hasPointerCapture(e.pointerId)) return
-    cx = Math.min(maxX, Math.max(minX, startCX - (e.clientX - startX) / scale))
-    cz = Math.min(maxZ, Math.max(minZ, startCZ - (e.clientY - startY) / scale))
-    render()
-  }
-  canvas.onpointerup = (e) => {
-    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 5) return
-    const point: [number, number] = [cx + (e.offsetX - w / 2) / scale, cz + (e.offsetY - h / 2) / scale]
-    const i = places.findIndex((p) => Math.hypot(p.x - point[0], p.z - point[1]) * scale < 14)
-    if (i >= 0) teleport(i)
-    else teleport(0, point)
-  }
-  new ResizeObserver(render).observe(canvas)
-  return (current: Pose) => {
-    pose = current
+
+  function select(place?: Destination, resetView = false) {
+    selected = undefined
+    preview = undefined
     hint.textContent = originalHint
-    cx = Math.abs(pose.x + 480) > 860 ? pose.x : -480
-    cz = Math.abs(pose.z - 285) > 865 ? pose.z : 285
+    hint.classList.remove('warning')
+    if (place) {
+      const landing = walk.nearest(place.x, place.z)
+      if (!landing) {
+        hint.textContent = 'No landing nearby. Choose a point on land.'
+        hint.classList.add('warning')
+      } else {
+        const [x, z] = landing
+        selected = x === place.x && z === place.z ? place : { ...place, x, z }
+        const near = distance(pose, selected) <= arrival
+        if (!near) {
+          route ??= createRouter(city.roads, city.water)
+          preview = route([pose.x, pose.z], landing)
+        }
+        el('#pin-title').textContent = selected.label
+        el('#pin-detail').textContent = near
+          ? 'You’re here'
+          : preview
+            ? `About ${metres(lengthOf(preview))} on foot`
+            : 'No walking route here'
+        directions.hidden = !preview && selected !== active
+        el('span', directions).textContent = selected === active ? 'End route' : 'Follow route'
+      }
+    }
+    pin.hidden = !selected
+    for (const [i, button] of list.querySelectorAll('button').entries()) {
+      button.setAttribute('aria-pressed', String(!!selected && results[i] === place))
+    }
+    if (resetView || selected) frame()
+    else render()
+  }
+
+  function showList() {
+    const query = search.value.trim()
+    if (query) find ??= directory(city.roads, world.signs)
+    results = query ? find(query, pose.x, pose.z) : sights
+    list.replaceChildren()
+    const heading = (name: string) => {
+      const title = document.createElement('h3')
+      title.textContent = name
+      if (results.length) {
+        const direct = document.createElement('span')
+        direct.textContent = 'Direct distance'
+        title.append(direct)
+      }
+      list.appendChild(title)
+    }
+    heading(query ? (results.length ? 'Search results' : 'No matching places') : 'Tour stops')
+    results.forEach((place, i) => {
+      if (!query && i === places.length) heading('More places')
+      const row = document.createElement('button')
+      const marker = document.createElement('i')
+      const index = places.indexOf(place)
+      if (index >= 0) marker.textContent = String(index + 1)
+      const name = document.createElement('b')
+      name.textContent = place.label
+      const detail = document.createElement('small')
+      const d = distance(pose, place)
+      detail.textContent = place.area
+      const span = document.createElement('span')
+      span.append(name, detail)
+      const value = document.createElement('small')
+      value.textContent = d < arrival ? 'Here' : metres(d)
+      row.classList.toggle('active', d < arrival)
+      row.setAttribute('aria-pressed', String(place === selected))
+      row.append(marker, span, value)
+      row.onclick = () => select(place)
+      list.appendChild(row)
+    })
+    list.scrollTop = 0
+  }
+  search.oninput = () => {
+    if (selected || hint.classList.contains('warning')) select()
+    showList()
+  }
+  search.onkeydown = (e) => {
+    if (e.key === 'Enter' && results.length) {
+      e.preventDefault()
+      select(results[0])
+      go.focus()
+    }
+  }
+  dialog.oncancel = (e) => {
+    if (selected) {
+      e.preventDefault()
+      select()
+    }
+  }
+  el('#unpin').onclick = () => select()
+  function stop() {
+    active = path = undefined
+    inset.hidden = true
+  }
+  go.onclick = () => {
+    if (selected && controls.go(selected)) {
+      stop()
+      dialog.close()
+    }
+  }
+  el('#end-route').onclick = stop
+  directions.onclick = () => {
+    if (active === selected) {
+      stop()
+      select()
+    } else if (selected && preview) {
+      active = selected
+      path = preview
+      lastFix = pose
+      lastPose = undefined
+      lastDraw = -1
+      el('#route-map b').textContent = active.label
+      dialog.close()
+    }
+  }
+  function update(current: Pose, time: number) {
+    if (!active || dialog.open || time - lastDraw < 0.1) return
+    if (
+      lastPose &&
+      current.x === lastPose.x &&
+      current.z === lastPose.z &&
+      current.yaw === lastPose.yaw &&
+      current.flying === lastPose.flying
+    )
+      return
+    lastDraw = time
+    lastPose = current
+    if (distance(active, current) <= arrival && !current.flying) {
+      notify(`Arrived at ${active.label}`)
+      stop()
+      return
+    }
+    if (distance(current, lastFix) > 6) {
+      path = route([current.x, current.z], [active.x, active.z])
+      lastFix = current
+    }
+    inset.hidden = false
+    el('#route-map small').textContent = path ? `${metres(lengthOf(path))} left` : 'Off route'
+    small.center(current.x, current.z)
+    base(mini, small)
+    if (path) trail(mini, small, path)
+    position(mini, small, current)
+  }
+
+  el('#plus').onclick = () => {
+    view.transform(1.5)
+    render()
+  }
+  el('#minus').onclick = () => {
+    view.transform(1 / 1.5)
+    render()
+  }
+  el('#fit').onclick = () => {
+    view.fit()
+    render()
+  }
+  el('#locate').onclick = () => {
+    view.center(pose.x, pose.z)
+    view.scale = Math.max(0.65, view.scale)
+    render()
+  }
+  mapGestures(canvas, view, render, (a, b) => {
+    const [x, z] = view.world(a, b)
+    select(
+      hit(a, b) ?? {
+        label: nearestStreet(city.roads, x, z),
+        area: 'Dropped pin',
+        x,
+        z,
+        yaw: (-pose.yaw * 180) / Math.PI,
+        pitch: 3,
+      },
+    )
+  })
+  new ResizeObserver(() => {
+    if (dialog.open && (view.width !== canvas.clientWidth || view.height !== canvas.clientHeight)) frame()
+  }).observe(canvas)
+  function open(current: Pose) {
+    pose = current
+    base ??= basemap(city)
+    search.value = ''
     const [lat, lon] = geo(pose.x, pose.z)
     const heading = ((((-pose.yaw * 180) / Math.PI) % 360) + 360) % 360
     el<HTMLAnchorElement>('#reference').href =
       `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lon.toFixed(6)}&heading=${heading.toFixed(1)}&pitch=6&fov=85`
-    zoom = 1
-    render()
+    showList()
+    select(active, true)
   }
+  return { open, update }
 }

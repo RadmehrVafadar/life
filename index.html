@@ -47,6 +47,10 @@
  </div>
  <div id="elevation" hidden><button class="circle" data-lift="1" aria-label="Ascend"><svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg></button><button class="circle" data-lift="-1" aria-label="Descend"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></div>
  <div class="glass" id="notice" role="status" hidden></div>
+ <div class="glass" id="navigation" hidden>
+  <button id="route-map" aria-label="Open walking route"><canvas id="mini" width="208" height="208"></canvas><span><b></b><small></small></span></button>
+  <button id="end-route" aria-label="End walking route"><svg><use href="#cross"/></svg></button>
+ </div>
  <div class="glass" id="time-hud" hidden>
   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
   <time></time>
@@ -54,13 +58,39 @@
 </div>
 <div id="stick"><span></span></div>
 <dialog id="atlas" aria-labelledby="map-heading"><section>
- <header><h2 id="map-heading">Downtown Toronto</h2><button class="circle" data-close aria-label="Close map"><svg><use href="#cross"/></svg></button></header>
+ <header>
+  <svg aria-hidden="true"><use href="#city-icon"/></svg><h2 id="map-heading">Downtown Toronto</h2>
+  <a id="reference" target="_blank" rel="noopener noreferrer" aria-label="Open current view in Google Street View"><span>Street View</span><svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+  <button class="circle" data-close aria-label="Close map"><svg><use href="#cross"/></svg></button>
+ </header>
  <div id="map-body">
-  <div id="map-wrap"><canvas id="map" aria-label="Downtown Toronto. Select a street or a numbered stop."></canvas><div id="map-controls"><button class="circle" id="minus" aria-label="Zoom out">−</button><button class="circle" id="plus" aria-label="Zoom in">+</button></div></div>
-  <div id="stops"></div>
+  <div id="map-wrap">
+   <canvas id="map" aria-label="Downtown Toronto. Select a place or street to preview a landing."></canvas>
+   <span id="north" aria-hidden="true">N<svg viewBox="0 0 20 22"><path d="M10 2 17 20 10 16 3 20Z"/></svg></span>
+   <span id="map-scale"></span>
+   <div id="map-controls">
+    <button id="locate" aria-label="Centre on me" title="Centre on me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+    <button id="fit" aria-label="Fit whole map" title="Fit whole map"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m0 6v5h5m6 0h5v-5m0-6V4h-5"/></svg></button>
+    <button id="minus" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="plus" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+   </div>
+  </div>
+  <aside>
+   <label id="search-wrap"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+    <input type="search" id="map-search" placeholder="Places, streets or shops" aria-label="Search places, streets or shops" autocomplete="off" spellcheck="false" enterkeyhint="search">
+   </label>
+   <div id="pin" hidden>
+    <button id="unpin" aria-label="Clear pin"><svg><use href="#cross"/></svg></button>
+    <div aria-live="polite"><b id="pin-title"></b><small id="pin-detail"></small></div>
+    <div id="pin-actions">
+     <button id="directions"><svg><use href="#walk"/></svg><span>Follow route</span></button>
+     <button id="go">Go here</button>
+    </div>
+   </div>
+   <div id="stops"></div>
+   <p id="map-hint" role="status">Select a place or tap the map to drop a pin.</p>
+  </aside>
  </div>
- <p id="map-hint">Pick a stop or tap a street to go there. Drag the map to pan.</p>
- <footer><a id="reference" target="_blank" rel="noopener noreferrer">Check this view in Google Street View</a></footer>
 </section></dialog>
 <dialog id="guidance" aria-labelledby="help-heading"><section>
  <header><h2 id="help-heading">Controls</h2><button class="circle" data-close aria-label="Close controls"><svg><use href="#cross"/></svg></button></header>

@@ -86,6 +86,8 @@ The checked-in data lets the site run without a mapping API key or live tile ser
 - [Street inventories](../tools/streets.py), [furniture](../src/furniture.ts) and [cycle lanes](../src/cycling.ts) place the street details.
 - [Front and Church](../src/corner.ts), [the median](../src/median.ts), [east storefronts](../src/east.ts) and [the Esplanade arcade](../src/esplanade.ts) add site-specific geometry.
 - [The aquarium](../src/aquarium.ts), [Bremner gardens](../src/bremner.ts) and [forecourt](../src/forecourt.ts) line the approach to the tower.
+- [The Eaton Centre bridge](../src/queen.ts) spans Queen Street West above the streetcar tracks.
+- [Sankofa Square](../src/sankofa.ts) places illuminated signs at Yonge and Dundas.
 - [Transit](../src/transit.ts), [traffic](../src/traffic.ts), [people](../src/people.ts) and [visitors](../src/visitors.ts) animate the streets and public spaces.
 
 ## Decisions and gotchas
@@ -103,6 +105,17 @@ The [Union Station forecourt](https://www.google.com/maps/@?api=1&map_action=pan
 The temporary delivery truck and barricades are omitted to keep the approach open.
 The [Front Street shopfronts](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.6481147,-79.3743666&heading=178&pitch=14&fov=90) informed the sash windows, pilasters and blade signs.
 The [Berczy Park design](https://ccxa.ca/en/projects/berczy-park/) informed the fountain, dogs and cat.
+
+The Rudy Adlaf Bridge follows the [centreline](https://www.openstreetmap.org/way/34587373) and [envelope](https://www.openstreetmap.org/way/951764160) over Queen Street, with the ends extended to meet the modelled façades.
+The changing shape of the bronze ribs and glass panels follows [WilkinsonEyre](https://wilkinsoneyre.com/projects/eaton-centre-bridge) and [Zeidler](https://zeidler.com/projects/cf-toronto-eaton-centre-bridge/).
+The night lighting takes cues from [Mulvey & Banani](https://www.mbii.com/insights-and-projects/projects/Toronto-Eaton-Centre-Pedestrian-Bridge-).
+The bridge is scenery and has no walkable interior.
+
+The screens around [Sankofa Square](https://www.sankofasquare.ca/about-us) use original poster art drawn on a shared canvas.
+The [Atrium signage drawings](https://www.toronto.ca/legdocs/mmis/2025/sb/bgrd/backgroundfile-253533.pdf#page=11) and [corner photographs](https://www.rogerssportsandmedia.com/wp-content/uploads/2024/11/RSM-OOH-Media-Kit-Templafy.pdf#page=14) informed the tower supports and curved displays.
+The subway sign uses the [TMU Station](https://www.ttc.ca/subway-stations/TMU-station) name.
+Display sizes, placement and advertising are interpretations.
+The screens respond to daylight but do not contribute to the baked lighting.
 
 The CN Tower stop places the viewer on the south sidewalk of [Bremner Boulevard](https://www.google.com/maps/@?api=1&map_action=pano&pano=R5r_p3GFwXmV_T-p4_mWXA&viewpoint=43.6421652,-79.3852857&heading=297&pitch=5&fov=88).
 Three roof contours of Ripley's Aquarium give way to a folded shell and glazed lobby, informed by the [architect's photographs](https://bharchitects.com/en/project/ripley-aquarium-canada/), a [city site plan](https://www.toronto.ca/legdocs/mmis/2010/te/bgrd/backgroundfile-32554.pdf) and the [August 2026 entrance view](https://www.google.com/maps/@?api=1&map_action=pano&pano=nwfhFMaeYi2cLerFz5YLbQ&viewpoint=43.6417531,-79.386578&heading=15&pitch=6&fov=90).

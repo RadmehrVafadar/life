@@ -7,7 +7,7 @@ Walk downtown Toronto in a browser, fly above the skyline or step into the city 
 ## Features
 
 - Explore a 4.5 by 4.4 km survey of downtown, including part of Lake Ontario.
-- Visit seven stops from Front and Church to Simcoe WaveDeck, or choose a street on the map.
+- Choose from 18 viewpoints, find streets and shops, and follow a walking route on the map.
 - Follow the bicycle markings along The Esplanade, find the painted beaver outside the Flatiron and listen for the walk signal at Church.
 - Drag open sky horizontally to move through sunrise, afternoon, twilight and night.
 - Use keyboard, touch or tracked VR controllers to walk and fly at a scale of one metre per world unit.
@@ -25,6 +25,7 @@ npm run dev
 
 Open the local URL printed by Vite.
 Use WASD and drag to look around, F for flight and M for the map.
+Try searching for **Eaton Centre Bridge** and choose **Follow route** or **Go here**.
 For VR, serve the build over HTTPS and select **Enter VR** in Meta Quest Browser.
 
 The most detailed reconstruction is around the Gooderham Building.

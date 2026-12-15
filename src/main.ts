@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { atlas } from './atlas.ts'
+import { sights } from './mapSearch.ts'
 import { control } from './controls.ts'
 import { timeLabel } from './day.ts'
 import { createFilm } from './film.ts'
@@ -47,7 +48,6 @@ async function start() {
   const hud = el('.hud'),
     map = el<HTMLDialogElement>('#atlas'),
     help = el<HTMLDialogElement>('#guidance')
-  const showMap = atlas(world, controls, map)
   const solar = el<HTMLInputElement>('#solar'),
     clockFace = el('#time-hud')
   const timeText = el('#time-hud time'),
@@ -137,13 +137,15 @@ async function start() {
     clearTimeout(timer)
     timer = window.setTimeout(() => hint.classList.add('gone'), 9000)
   }
+  const guide = atlas(world, controls, map, notify)
   function modal(dialog: HTMLDialogElement) {
     controls.pause(true)
     dialog.showModal()
-    if (dialog === map) showMap(pose)
+    if (dialog === map) guide.open(pose)
   }
   onTap(button('location'), () => modal(map))
   onTap(button('atlas-button'), () => modal(map))
+  onTap(button('route-map'), () => modal(map))
   onTap(button('help'), () => modal(help))
   for (const dialog of [help, map]) {
     el<HTMLButtonElement>('[data-close]', dialog).onclick = () => dialog.close()
@@ -180,6 +182,7 @@ async function start() {
   }
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || pose.immersive) return
+    if (e.target instanceof HTMLInputElement && map.open) return
     if (e.code === 'KeyM' && !help.open) {
       map.open ? map.close() : modal(map)
       return
@@ -194,6 +197,7 @@ async function start() {
     document.body.classList.remove('clean')
   })
   function labels() {
+    guide.update(pose, elapsed)
     const { hour, dragging } = world.clock
     if (hour !== lastHour) {
       lastHour = hour
@@ -220,7 +224,7 @@ async function start() {
     if (elapsed - lastStreet > 0.6 || !lastStreet) {
       lastStreet = elapsed
       const { x, z } = pose
-      const nearby = places.find((p) => Math.hypot(x - p.x, z - p.z) < 30)
+      const nearby = sights.find((p) => Math.hypot(x - p.x, z - p.z) < 30)
       el('#street-name').textContent =
         nearby === places[0]
           ? 'Front St E & Church St'

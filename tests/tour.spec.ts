@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
 import type { XRDevice } from 'iwer'
 import { places } from '../src/geo.ts'
+import { landmarks } from '../src/destinations.ts'
 
 declare global {
   interface Window {
@@ -39,6 +40,7 @@ async function capture(page: Page, name: string) {
   await page.screenshot({
     path: test.info().outputPath(`${name}.jpg`),
     quality: 93,
+    animations: 'disabled',
     style: 'output{visibility:hidden}',
   })
 }
@@ -130,10 +132,14 @@ test('walk, fly and land, pan across the survey, jump to every landmark', async 
   await page.mouse.up()
   await expect(page.locator('#atlas')).toBeVisible()
   await map.click({ position: { x: 160, y: 160 } })
+  await expect(page.locator('#pin')).toBeVisible()
+  await page.locator('#go').click()
   await expect(page.locator('#atlas')).toBeHidden()
   for (const [i, p] of places.entries()) {
     await page.keyboard.press('m')
     await page.locator('#stops button').nth(i).click()
+    await expect(page.locator('#pin-title')).toHaveText(p.label)
+    await page.locator('#go').click()
     await expect
       .poll(async () => {
         const s = await stats(page)
@@ -152,6 +158,126 @@ test('walk, fly and land, pan across the survey, jump to every landmark', async 
   await page.getByLabel('City sound').click()
   await expect(page.getByLabel('City sound')).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('City sound').click()
+  expect(errors).toEqual([])
+})
+
+test('preview a walk, follow it, find the Eaton Centre bridge and reset there', async ({ page }) => {
+  const errors = await load(page)
+  const before = await stats(page)
+  await page.keyboard.press('m')
+  const search = page.getByRole('searchbox')
+  await search.pressSequentially('market')
+  await page.locator('#stops button').filter({ hasText: 'St. Lawrence Market' }).click()
+  await expect(page.locator('#pin-detail')).toHaveText(/on foot/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#pin')).toBeHidden()
+  await expect(page.locator('#atlas')).toBeVisible()
+  await search.fill('Union Station')
+  await search.press('Enter')
+  await expect(page.locator('#pin-title')).toHaveText('Union Station')
+  await expect(page.locator('#pin-detail')).toHaveText(/About 6\d\d m on foot/)
+  // The selected pin replaces the tour marker. A second label can obscure the route.
+  const labels = await page.locator('canvas#map').evaluate((map: HTMLCanvasElement) => {
+    const ctx = map.getContext('2d')
+    if (!ctx) throw Error('Missing map context')
+    const printed: string[] = []
+    const draw = ctx.fillText
+    ctx.fillText = (text, x, y) => {
+      printed.push(text)
+      draw.call(ctx, text, x, y)
+    }
+    document.querySelector<HTMLButtonElement>('#minus')?.click()
+    ctx.fillText = draw
+    return printed
+  })
+  expect(labels.filter((name) => name === 'Union Station')).toHaveLength(1)
+  await capture(page, 'route')
+  await page.locator('#directions').click()
+  await expect(page.locator('#route-map')).toContainText('Union Station')
+  await expect(page.locator('#navigation')).toBeVisible()
+  expect((await stats(page)).x).toBe(before.x)
+  await capture(page, 'following')
+  const remaining = () => page.locator('#route-map small').innerText()
+  const initial = await remaining()
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('w')
+  await expect.poll(remaining).not.toBe(initial)
+  await page.keyboard.up('w')
+  await page.keyboard.up('Shift')
+  await page.locator('#route-map').click()
+  await expect(page.locator('#pin-title')).toHaveText('Union Station')
+  await page.locator('#directions').click()
+  await page.locator('#fit').click()
+  await capture(page, 'whole-map')
+  await page.locator('#locate').click()
+  await capture(page, 'street-map')
+  await search.fill('Eaton Centre Bridge')
+  await search.press('Enter')
+  await page.locator('#go').click()
+  await expect(page.locator('#navigation')).toBeHidden()
+  const bridge = landmarks.find((p) => p.label === 'Eaton Centre Bridge')
+  if (!bridge) throw Error('Missing Queen Street viewpoint')
+  await expect(page.locator('#street-name')).toHaveText(bridge.label)
+  await expect.poll(async () => (await stats(page)).x).toBeCloseTo(bridge.x, 1)
+  await capture(page, 'queen')
+  await page.keyboard.down('w')
+  await expect.poll(async () => (await stats(page)).x).toBeLessThan(bridge.x - 0.5)
+  await page.keyboard.up('w')
+  await page.keyboard.press('r')
+  await expect.poll(async () => (await stats(page)).x).toBeCloseTo(bridge.x, 1)
+  await page.locator('#help').click()
+  await page.locator('#solar').fill('1320')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stats(page)).hour).toBe(22)
+  await capture(page, 'queen-night')
+  await page.keyboard.press('m')
+  await search.fill('Sankofa Square')
+  await search.press('Enter')
+  await expect(page.locator('#pin-title')).toHaveText('Yonge & Dundas')
+  await page.locator('#go').click()
+  await expect(page.locator('#street-name')).toHaveText('Yonge & Dundas')
+  await capture(page, 'sankofa-night')
+  await page.locator('#help').click()
+  await page.locator('#solar').fill('900')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stats(page)).hour).toBe(15)
+  await capture(page, 'sankofa')
+  expect(errors).toEqual([])
+})
+
+test('a pin on open water stays put and a shop search lands facing its sign', async ({ page }) => {
+  const errors = await load(page)
+  const start = await stats(page)
+  await page.keyboard.press('m')
+  await page.locator('#fit').click()
+  const canvas = page.locator('#map')
+  const bounds = await canvas.boundingBox()
+  if (!bounds) throw Error('Missing survey')
+  await canvas.click({ position: { x: bounds.width / 2, y: bounds.height - 26 } })
+  await expect(page.locator('#map-hint')).toContainText('No landing')
+  await expect(page.locator('#pin')).toBeHidden()
+  expect((await stats(page)).x).toBe(start.x)
+  const search = page.getByRole('searchbox')
+  await search.fill('xyzzyzz')
+  await expect(page.locator('#stops')).toHaveText('No matching places')
+  await search.fill('Tim Hortons')
+  await expect(page.locator('#stops button').first()).toContainText('Church St')
+  await page.locator('#stops button').first().click()
+  await expect(page.locator('#pin-title')).toHaveText('Tim Hortons')
+  for (const [width, height] of [
+    [320, 568],
+    [640, 360],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.locator('#go')).toBeInViewport({ ratio: 1 })
+    await expect(search).toBeInViewport({ ratio: 1 })
+    await expect(canvas).toBeInViewport({ ratio: 1 })
+    await capture(page, `shop-${width}`)
+  }
+  await page.setViewportSize({ width: 1200, height: 750 })
+  await page.locator('#go').click()
+  await expect.poll(async () => (await stats(page)).z).toBeCloseTo(102, 0)
+  await capture(page, 'shop')
   expect(errors).toEqual([])
 })
 
@@ -348,7 +474,32 @@ test('small touch screen shows the map and flight controls without overflow', as
   await p.locator('#atlas-button').tap()
   await capture(p, 'phone-map')
   expect(await p.locator('#atlas').evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1)
+  const map = await p.locator('#map').boundingBox()
+  if (!map) throw Error('Map has no layout')
+  const pinch = await p.context().newCDPSession(p)
+  const scale = () =>
+    p
+      .locator('#map-scale')
+      .evaluate((ruler) => ruler.clientWidth / Number.parseFloat(ruler.textContent ?? ''))
+  const scaleBefore = await scale()
+  const finger = (id: number, dx: number) => ({
+    id,
+    x: map.x + map.width / 2 + dx,
+    y: map.y + map.height / 2,
+  })
+  const right = finger(2, 35)
+  await pinch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger(1, -35), right] })
+  await pinch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finger(1, -112), right] })
+  await pinch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await pinch.detach()
+  // Ending a pinch with a stationary finger must not count as a tap.
+  await expect(p.locator('#atlas')).toBeVisible()
+  await expect(p.locator('#pin')).toBeHidden()
+  expect(await scale()).toBeGreaterThan(scaleBefore * 1.9)
   await p.locator('#stops button').nth(1).tap()
+  await expect(p.locator('#pin-title')).toHaveText(places[1].label)
+  await capture(p, 'phone-route')
+  await p.locator('#go').tap()
   await expect(p.locator('#street-name')).toHaveText(places[1].label)
   expect(errors).toEqual([])
   await p.close()

@@ -31,13 +31,12 @@ Dragging across a building turns the view.
 | Climb or descend | E or Q |
 | Change time by 15 minutes | [ or ] |
 | Map | M |
-| Reset at selected stop | R or the compass |
+| Return to the last landing | R or the compass |
 | Hide or show controls | H |
 | Controls and graphics | ? button |
 
 On touchscreens, drag in the lower left to move and on the right to look.
 Tap Fly for altitude controls.
-The map supports panning, zooming, seven stops and street selection.
 The controls panel includes an exact time slider and a switch for the August 2026 Gooderham scaffolding.
 Turning the scaffold back on inside a support moves a walking viewer to a nearby open position.
 Sound starts muted and uses locally synthesised audio.
@@ -46,6 +45,33 @@ Their position, relative velocity and the direction of the listener control ster
 At nearby crossings, a two-note cuckoo indicates a north-south walk phase and a descending chirp indicates east-west.
 The cues follow the white walking symbol and use the [City of Toronto's accessible signal examples](https://www.toronto.ca/services-payments/streets-parking-transportation/traffic-management/traffic-signals-street-signs/types-of-traffic-signals/accessible-pedestrian-signals/) as a reference.
 Actual push-button activation and installation status vary by intersection.
+
+### Map
+
+Press M or tap the location or map button to open a north-up view.
+The amber arrow shows your heading.
+The numbered stops match the seven stops on the VR controller tour.
+Amber dots mark eleven more viewpoints, including Berczy Park, the Eaton Centre bridge and Kensington Market.
+Drag to pan and pinch or scroll to zoom.
+Use the crosshair to centre on yourself and the four corners to see the whole survey.
+
+Search by place, street or shop name and select a result, or press Enter to preview the first match.
+The list shows direct distances.
+Street results use a nearby block.
+Shop results list a nearby street.
+When you visit a shop the camera faces its sign.
+You can also tap a street, label or marker to preview a landing.
+The pin marks the nearest available spot found by the walking collision checks.
+Choose **Go here** to land or **Follow route** to keep walking with a small map and remaining distance.
+Escape clears the pin before closing the map.
+Open the small map to review your route, or use its close button to end guidance.
+
+The map and routing run locally on the same survey as the 3D scene.
+The router uses A* over shared street and path vertices, excludes expressways, ramps and rail, and rejects water crossings.
+Distances are estimates along centrelines, with short connections to the start and end.
+Buildings, curbs and street furniture can require detours.
+Guidance recalculates after six metres of displacement and ends within ten metres on foot.
+If there is no connected route, you can still visit a valid landing.
 
 ## Tech
 
@@ -89,7 +115,9 @@ Each command writes the individual images and a contact sheet named `full.jpg`.
 
 - [Controls](../src/controls.ts) and [movement](../src/movement.ts) implement input, headset offsets and flight.
 - [Sky interaction](../src/skyDrag.ts) selects a gesture based on the initial ray.
-- [Map](../src/atlas.ts) draws survey geometry and landing controls.
+- [Map](../src/atlas.ts) handles selection and guidance, with [gestures](../src/mapView.ts) and [map drawing](../src/cartography.ts).
+- [Search](../src/mapSearch.ts) combines [viewpoints](../src/destinations.ts), survey streets and shop signs.
+- The [walking router](../src/routing.ts) connects pins to the street network.
 - [City sound](../src/sound.ts) reads the active pedestrian signal mesh and moving vehicle poses.
 - [Browser tests](../tests/tour.spec.ts) exercise navigation, street appearance, daylight, touch and stereo tracking.
 

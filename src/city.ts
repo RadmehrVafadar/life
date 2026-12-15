@@ -17,6 +17,8 @@ import { createEast, omitEast, eastFootprints } from './east.ts'
 import { createAquarium, omitAquarium, aquariumFootprints } from './aquarium.ts'
 import { createBremner, bremnerFootprints } from './bremner.ts'
 import { createForecourt, forecourtObstacles } from './forecourt.ts'
+import { createQueenBridge } from './queen.ts'
+import { createSankofa } from './sankofa.ts'
 import { arcade, soffitHeight } from './arcade.ts'
 import { createEsplanade, esplanadeObstacles } from './esplanade.ts'
 import { createFront } from './front.ts'
@@ -511,7 +513,8 @@ export function createDistrict(city: City, paving: Paving, state: Surfaces, cloc
   walk.add(beaverObstacle)
   const civic = createCivic(state.material)
   const financial = createFinancial(state.material, () => clock.hour)
-  root.add(financial)
+  const square = createSankofa(state.material, state.uniforms.uDay)
+  root.add(financial, square)
   const wellington = createWellington(state.material)
   const east = createEast(state.material)
   state.shadeModel(east)
@@ -520,7 +523,8 @@ export function createDistrict(city: City, paving: Paving, state: Surfaces, cloc
   const aquarium = createAquarium(state.material)
   const gardens = createBremner(state.material, state.foliage)
   const forecourt = createForecourt(state.material)
-  for (const model of [aquarium, gardens, forecourt]) {
+  const bridge = createQueenBridge(state.material)
+  for (const model of [aquarium, gardens, forecourt, bridge]) {
     state.shadeModel(model)
     root.add(model)
   }
@@ -711,12 +715,14 @@ export function createDistrict(city: City, paving: Paving, state: Surfaces, cloc
     wraps.visible = corner.visible
     park.visible = Math.hypot(x + 156, z - 96) < (low ? 123 : 314)
     financial.visible = Math.hypot(x + 565.7, z - 22.5) < (low ? 231 : 394)
+    square.visible = Math.hypot(x - square.position.x, z - square.position.z, height) < (low ? 320 : 540)
     frontage.visible = Math.hypot(x + 101, z - 99) < (low ? 150 : 300)
     wellington.visible = Math.hypot(x + 90, z + 4) < (low ? 540 : 920) + height * 2
     east.visible = Math.hypot(x - 22, z) < (low ? 420 : 850) + height * 2
     aquarium.visible = Math.hypot(x + 1045, z - 710) < (low ? 405 : 860) + height * 2
     gardens.visible = Math.hypot(x + 1000, z - 749, height) < (low ? 152 : 226)
     forecourt.visible = gardens.visible
+    bridge.visible = Math.hypot(x - bridge.position.x, z - bridge.position.z, height) < (low ? 235 : 420)
     esplanade.visible = Math.hypot(x - 28, z - 165, height) < (low ? 82 : 125)
     market.visible = Math.hypot(x - 122, z + 31) < (low ? 520 : 915) + height * 2
     // The coarse shells preserve landmark silhouettes at altitude. The roof

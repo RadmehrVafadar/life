@@ -106,6 +106,6 @@ export async function loadWorld(renderer: T.WebGLRenderer) {
     pavement.update(x, z, height, low)
     furniture.update(x, z, height, low)
   }
-  return { scene, city, walk, step, state, clock, setConstruction, signals }
+  return { scene, city, walk, step, state, clock, setConstruction, signals, signs }
 }
 export type World = Awaited<ReturnType<typeof loadWorld>>

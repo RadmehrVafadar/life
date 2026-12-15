@@ -20,11 +20,11 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
   const canvas = renderer.domElement
   const clamp = T.MathUtils.clamp
   const [left, top, right, bottom] = world.city.bounds
+  let start = places[0]
   let flying = false,
     yaw = 0,
     pitch = 0,
     lift = 0,
-    stop = 0,
     paused = false,
     immersive = false,
     recenter = false
@@ -54,17 +54,14 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
     thumb.classList.remove('touching')
     nub.style.transform = ''
   }
-  function go(index: number, point?: Point) {
-    const p = places[index]
-    const target = world.walk.nearest(...(point ?? ([p.x, p.z] as Point)))
+  function go(p: typeof start) {
+    const target = world.walk.nearest(p.x, p.z)
     if (!target) return false
     ;[x, z] = target
-    if (!point) {
-      yaw = -p.yaw * radians
-      pitch = p.pitch * radians
-      stop = index
-      recenter = immersive
-    }
+    yaw = -p.yaw * radians
+    pitch = p.pitch * radians
+    start = p
+    recenter = immersive
     flying = false
     lift = 0
     clear()
@@ -77,7 +74,7 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
       x = safe[0] - offsetX
       z = safe[1] - offsetZ
       lift = 0
-    } else takeoff = world.walk.nearest(x + offsetX, z + offsetZ) ?? [places[stop].x, places[stop].z]
+    } else takeoff = world.walk.nearest(x + offsetX, z + offsetZ) ?? [start.x, start.z]
     flying = !flying
   }
   function look(dx: number, dy: number) {
@@ -158,7 +155,7 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
   window.addEventListener('keydown', (e) => {
     if (paused || immersive || e.metaKey || e.altKey || e.ctrlKey) return
     if (e.code === 'KeyF' && !e.repeat) toggle()
-    if (e.code === 'KeyR' && !e.repeat) go(stop)
+    if (e.code === 'KeyR' && !e.repeat) go(start)
     if (e.code === 'BracketLeft' || e.code === 'BracketRight')
       world.clock.shift(e.code === 'BracketLeft' ? -0.25 : 0.25)
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
@@ -224,7 +221,7 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
       }
     }
     const xr = sticks.sample(leftPad, rightPad)
-    if (xr.next) go((stop + 1) % places.length)
+    if (xr.next) go(places[(places.indexOf(start) + 1) % places.length])
     if (recenter && frame) {
       yaw -= headYaw
       const [a, b] = rotateOffset(headX, headZ, yaw)
@@ -310,12 +307,12 @@ export function control(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, 
       stride,
     }
   }
-  go(0)
+  go(start)
   return {
     update,
     toggle,
     go,
-    reset: () => go(stop),
+    reset: () => go(start),
     clearObstacle: () => {
       const landing = world.walk.nearest(x, z)
       if (landing) [x, z] = landing

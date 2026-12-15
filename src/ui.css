@@ -399,55 +399,284 @@
     margin-top: 16px;
   }
   #atlas {
-    width: min(94vw, 850px);
+    width: min(95vw, 1100px);
+    max-width: none;
+    height: min(92dvh, 800px);
+    background: #161f24;
+    overflow: hidden;
+    --aqua: #67ebd2;
+  }
+  #atlas section {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 0 18px 18px;
+  }
+  #atlas header {
+    gap: 12px;
+    margin: 14px 0;
+    padding-left: 4px;
+  }
+  #atlas :where(header) > svg {
+    color: var(--amber);
+    width: 34px;
+    height: 34px;
+    stroke-width: 1.2;
+  }
+  #reference {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    font-size: 0.85rem;
+    color: #d7e0df;
+    text-decoration: none;
+  }
+  #reference svg {
+    width: 15px;
+    height: 15px;
+  }
+  #reference:hover {
+    text-decoration: underline;
   }
   #map-body {
+    flex: 1;
+    min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 240px;
+    grid-template-columns: minmax(0, 1fr) clamp(255px, 27vw, 300px);
+    grid-template-rows: minmax(0, 1fr);
     gap: 18px;
   }
   #map-wrap {
     position: relative;
-    min-width: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #142029;
   }
   #map {
+    position: absolute;
     width: 100%;
     height: 100%;
-    min-height: 360px;
-    border-radius: 14px;
     cursor: crosshair;
+  }
+  #map:active {
+    cursor: grabbing;
   }
   #map-controls {
     display: flex;
     position: absolute;
-    right: 10px;
-    bottom: 10px;
-    gap: 6px;
+    right: 12px;
+    bottom: 12px;
+    background: #121c22ed;
+    border: 1px solid var(--edge);
+    border-radius: 11px;
+    box-shadow: 0 3px 12px #0003;
   }
   #map-controls button {
-    background: var(--panel);
+    width: 40px;
+    height: 40px;
+    color: #f2f6fa;
+    border-radius: 10px;
   }
-  #stops {
+  #map-controls button:where(:hover, :focus-visible) {
+    color: var(--amber);
+    background: #ffffff10;
+  }
+  #map-scale,
+  #north {
+    position: absolute;
+    left: 15px;
+    font-weight: 650;
+    font-size: 0.7rem;
+    pointer-events: none;
+    text-shadow: 0 1px 3px black;
+    text-align: center;
+  }
+  #north {
+    top: 11px;
     display: grid;
     gap: 2px;
+    justify-items: center;
+  }
+  #north svg {
+    fill: white;
+    stroke: #1a2730;
+    height: 19px;
+  }
+  #map-scale {
+    bottom: 18px;
+    padding-bottom: 4px;
+    border-bottom: 2px solid;
+    white-space: nowrap;
+  }
+  #map-scale::before,
+  #map-scale::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    height: 4px;
+    width: 2px;
+    background: currentColor;
+  }
+  #map-scale::before {
+    left: 0;
+  }
+  #map-scale::after {
+    right: 0;
+  }
+  #atlas aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    gap: 10px;
+  }
+  #search-wrap {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border-radius: 11px;
+    background: #0f171b;
+    border: 1px solid #ffffff29;
+    color: #b6c5ca;
+  }
+  #search-wrap:focus-within {
+    border-color: var(--amber);
+  }
+  #map-search {
+    width: 100%;
+    font: inherit;
+    font-size: 1rem;
+    color: white;
+    padding: 0;
+    min-width: 0;
+    height: 42px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    user-select: text;
+  }
+  #map-search::placeholder {
+    color: #a7b6bb;
+    font-size: 0.91rem;
+  }
+  #pin {
+    position: relative;
+    background: #25343b;
+    border-radius: 12px;
+    padding: 12px;
+    flex: none;
+  }
+  #pin-title,
+  #pin-detail {
+    display: block;
+    padding-right: 26px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #pin-detail {
+    margin-top: 4px;
+    color: #cad9dc;
+  }
+  #unpin,
+  #end-route {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    color: #ccd3d6;
+  }
+  #unpin {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+  }
+  #pin-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  #pin-actions button {
+    flex: 1;
+    background: var(--amber);
+    color: #142029;
+    min-height: 39px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+  #pin-actions #directions {
+    background: var(--aqua);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 1.35;
+  }
+  #map-hint {
+    font-size: 0.79rem;
+    line-height: 1.3;
+    color: #bfcbcf;
+    margin: 0;
+  }
+  #stops {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #4e5e65 transparent;
+    flex: 1;
+    min-height: 0;
+    touch-action: pan-y;
+  }
+  #stops h3 {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    margin: 14px 10px 6px;
+    color: #acbac0;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  #stops :where(h3) span {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.74rem;
+    font-weight: 400;
   }
   #stops button {
     display: flex;
     align-items: center;
     text-align: left;
-    gap: 12px;
-    padding: 12px;
+    gap: 11px;
+    width: 100%;
+    padding: 10px;
     border-radius: 10px;
+    outline-offset: -3px;
   }
-  #stops span {
+  #stops :where(button) span {
+    min-width: 0;
+    flex: 1;
     display: grid;
     gap: 4px;
-    font-size: 0.95rem;
+    font-size: 0.93rem;
     letter-spacing: -0.01em;
+    font-weight: 550;
+  }
+  #stops b,
+  #stops small {
+    font-weight: inherit;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
   }
   #stops small {
-    font-size: 0.77rem;
-    color: #b9c2c3;
+    font-weight: 400;
+    font-size: 0.79rem;
+    color: #acbdc3;
   }
   #stops i {
     display: grid;
@@ -456,15 +685,74 @@
     height: 25px;
     border: 1px solid #ffffff50;
     border-radius: 50%;
-    font: 500 0.8rem system-ui;
+    font: 550 0.8rem system-ui;
+  }
+  #stops i:empty {
+    border: none;
+  }
+  #stops i:empty::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--amber);
   }
   #stops button.active {
-    background: #ffffff12;
+    background: #ffcc870f;
   }
   #stops button.active i {
     background: var(--amber);
     color: #292217;
     border-color: transparent;
+  }
+  #stops button.active i:empty::before {
+    background: #292217;
+  }
+  #stops button[aria-pressed="true"] {
+    background: #67ebd21c;
+    color: var(--aqua);
+  }
+  #navigation {
+    top: calc(max(env(safe-area-inset-top), var(--gap)) + 76px);
+    left: max(env(safe-area-inset-left), var(--gap));
+    gap: 0;
+    padding: 6px;
+    border-radius: 17px;
+    max-width: min(310px, 90vw);
+  }
+  #route-map {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 12px;
+  }
+  #route-map span {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+  }
+  #route-map b {
+    font-size: 0.92rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #route-map small {
+    color: #67ebd2;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+  #mini {
+    border-radius: 12px;
+    width: 104px;
+    height: 104px;
+  }
+  #end-route {
+    align-self: flex-start;
+  }
+  .hud:has(#time-hud:not([hidden])) #navigation {
+    visibility: hidden;
   }
   #guidance {
     max-width: min(94vw, 480px);
@@ -575,34 +863,59 @@
     #hint {
       display: none;
     }
-    #map-body {
-      display: block;
+    #atlas {
+      width: 100vw;
+      height: 100dvh;
+      max-height: none;
+      border-radius: 0;
+      border: 0;
     }
-    #map {
-      min-height: 0;
-      height: min(37dvh, 335px);
+    #atlas section {
+      padding: env(safe-area-inset-top) 12px max(env(safe-area-inset-bottom), 12px);
     }
-    #stops {
-      grid-template-columns: 1fr 1fr;
-      margin-top: 12px;
+    #atlas header {
+      gap: 6px;
+      margin: 9px 0;
     }
-    #stops button {
-      padding: 9px 6px;
-      gap: 7px;
+    #atlas :where(header) > svg {
+      width: 28px;
+      height: 28px;
     }
-    #stops span {
-      font-size: 0.86rem;
+    #atlas h2 {
+      font-size: 1.13rem;
     }
-    #stops i {
-      flex: none;
-      width: 20px;
-      height: 20px;
-      font-size: 0.73rem;
-    }
-    #stops small {
+    #reference span {
       display: none;
     }
-    dialog section {
+    #reference svg {
+      width: 19px;
+      height: 19px;
+    }
+    #map-body {
+      grid-template-columns: 1fr;
+      grid-template-rows: minmax(110px, 45%) minmax(0, 1fr);
+      gap: 10px;
+    }
+    #atlas aside {
+      gap: 6px;
+    }
+    #map-hint:not(.warning) {
+      display: none;
+    }
+    #stops button {
+      padding: 8px;
+    }
+    #stops h3 {
+      margin: 8px;
+    }
+    #navigation {
+      top: calc(max(env(safe-area-inset-top), var(--gap)) + 60px);
+    }
+    #mini {
+      width: 80px;
+      height: 80px;
+    }
+    #guidance section {
       padding: 17px;
     }
     .actions {
@@ -678,8 +991,47 @@
       height: 38px;
       min-height: 38px;
     }
-    #stops {
-      grid-template-columns: 1fr;
+  }
+  @media (max-height: 620px) {
+    #atlas {
+      width: 100vw;
+      max-height: none;
+      height: 100dvh;
+      border-radius: 0;
+      border: none;
+    }
+    #atlas section {
+      padding: 0 10px 10px;
+    }
+    #atlas header {
+      margin: 5px 0;
+    }
+    #atlas h2 {
+      font-size: 1.1rem;
+    }
+    #map-hint:not(.warning) {
+      display: none;
+    }
+    #pin {
+      padding: 8px;
+    }
+    #pin-actions {
+      margin-top: 6px;
+    }
+    #atlas aside {
+      gap: 6px;
+    }
+  }
+  @media (max-height: 620px) and (min-width: 560px) {
+    #map-body {
+      grid-template-columns: minmax(0, 1fr) 270px;
+      grid-template-rows: minmax(0, 1fr);
+      gap: 10px;
+    }
+  }
+  @media (max-height: 620px) and (max-width: 559px) {
+    #map-body {
+      grid-template-rows: minmax(90px, 36%) minmax(0, 1fr);
     }
   }
 }
