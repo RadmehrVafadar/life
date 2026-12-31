@@ -46,3 +46,16 @@ test('One business takes one bay of a long facade even if its footprint also bor
   assert.equal(front?.length, 2)
   assert.ok(front && front[0].end + 15 < front[1].start)
 })
+test('Entrances in separate cells compete for the same wall across a cell boundary', () => {
+  const ring = [200, 192, 270, 192, 270, 230, 200, 230]
+  const signs = shopFronts({ ...city, buildings: [[18, ring]] }, [
+    [223, 185.1, 'First', 'cafe'],
+    [225, 185.1, 'Too close', 'cafe'],
+    [251, 192, 'Second', 'market'],
+    [210, 185, 'Out of reach', 'market'],
+  ])
+  assert.deepEqual(signs.map((sign) => sign.name).sort(), ['First', 'Second'])
+  assert.equal(signs[0].edge, signs[1].edge)
+  assert.equal(signs[0].edge.ring, ring)
+  assert.equal(signs[0].edge.edge, 0)
+})
