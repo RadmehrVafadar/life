@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { type City, places, type Point } from '../src/geo.ts'
+import { type City, nearestStreet, places, type Point, type Road, streetLookup } from '../src/geo.ts'
 import { directory, sights } from '../src/mapSearch.ts'
 import { MapView } from '../src/mapView.ts'
 import { shopFronts } from '../src/shops.ts'
@@ -24,6 +24,36 @@ test('street and landmark searches preserve Toronto names, group blocks and tole
   const north = find('Yonge St', -760, -1700)[0]
   assert.equal(near.label, 'Yonge St')
   assert.ok(north.z < near.z - 1200)
+})
+
+test('street labels preserve survey order at ties and look beyond sparse cells', () => {
+  const roads: Road[] = [
+    ['Footpath', 'path', 2, [0, -10, 0, 10]],
+    ['Service lane', 'lane', 5, [0, -10, 0, 10]],
+    ['Station', 'rail', 4, [0, -10, 0, 10]],
+    ['', 'major', 12, [0, -10, 0, 10]],
+    ['West', 'minor', 9, [-2, -200, -2, 220]],
+    ['East', 'local', 8, [2, -10, 2, 10]],
+    ['Overpass', 'highway', 16, [201, 0, 201, 10]],
+  ]
+  const streetAt = streetLookup(roads)
+  assert.equal(streetAt(0, 0), 'West')
+  assert.equal(streetAt(1, 0), 'East')
+  assert.equal(streetAt(200, 0), 'Overpass')
+  assert.equal(streetAt(-2, -129), 'West')
+  assert.equal(streetAt(1000, 0), 'Overpass')
+  assert.equal(streetLookup([])(0, 0), 'Downtown Toronto')
+  // A populated bin can still contain only distant roads. The next bin may be closer.
+  const sparse = streetLookup([
+    ['Far', 'local', 8, [-63, 0, -63, 50]],
+    ['Closer', 'local', 8, [128, 0, 128, 50]],
+  ])
+  assert.equal(sparse(63, 0), 'Closer')
+  for (const x of [-130, -65, -64, -1, 0, 1, 64, 65, 127, 128, 200]) {
+    for (const z of [-210, -65, 0, 64, 129, 222]) {
+      assert.equal(streetAt(x, z), nearestStreet(roads, x, z), `label at ${x}, ${z}`)
+    }
+  }
 })
 
 test('a shop search ranks nearby branches first and looks back at the rendered sign', () => {

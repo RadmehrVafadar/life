@@ -1,5 +1,5 @@
 import { landmarks } from './destinations.ts'
-import { distanceToSegment, nearestStreet, places, type Road } from './geo.ts'
+import { distanceToSegment, places, type Road, streetLookup } from './geo.ts'
 import type { World } from './world.ts'
 
 export type Destination = (typeof places)[number]
@@ -49,6 +49,7 @@ export function directory(roads: Road[], signs: World['signs']) {
     group.push(line)
     streets.set(name, group)
   }
+  let streetAt: ReturnType<typeof streetLookup>
   const entries = sights.map((place) => ({ place, name: key(place.label), area: key(place.area) }))
   for (const { name, kind, px, pz, edge } of signs) {
     // Stand outside the same wall that carries the sign, facing the window.
@@ -66,7 +67,8 @@ export function directory(roads: Road[], signs: World['signs']) {
         pitch: 12,
         // Only look up a branch's street if it actually appears in the results.
         get area() {
-          street ??= nearestStreet(roads, x, z)
+          streetAt ??= streetLookup(roads)
+          street ??= streetAt(x, z)
           return street
         },
       },
