@@ -69,6 +69,7 @@ test('a shop search ranks nearby branches first and looks back at the rendered s
   assert.ok(new Set(branches.map((p) => p.area)).size > 1)
   let last = 0
   for (const branch of branches) {
+    assert.equal(branch.area, nearestStreet(city.roads, branch.x, branch.z))
     const distance = Math.hypot(branch.x - x, branch.z - z)
     assert.ok(distance >= last)
     last = distance

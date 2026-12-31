@@ -59,7 +59,7 @@ Search by place, street or shop name and select a result, or press Enter to prev
 The list shows direct distances.
 Street results use a nearby block.
 Shop results list the nearest named street.
-The first shop label builds a local street index that subsequent searches reuse.
+Short lists use direct lookups. A page with at least twelve shop results builds a street index that subsequent searches reuse.
 When no eligible street is within 64 metres, the label uses the full survey to keep distant matches accurate.
 When you visit a shop the camera faces its sign.
 You can also tap a street, label or marker to preview a landing.

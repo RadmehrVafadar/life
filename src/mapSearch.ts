@@ -1,5 +1,5 @@
 import { landmarks } from './destinations.ts'
-import { distanceToSegment, places, type Road, streetLookup } from './geo.ts'
+import { distanceToSegment, nearestStreet, places, type Road, streetLookup } from './geo.ts'
 import type { World } from './world.ts'
 
 export type Destination = (typeof places)[number]
@@ -50,7 +50,7 @@ export function directory(roads: Road[], signs: World['signs']) {
     streets.set(name, group)
   }
   let streetAt: ReturnType<typeof streetLookup>
-  const entries = sights.map((place) => ({ place, name: key(place.label), area: key(place.area) }))
+  const entries = sights.map((place) => ({ place, name: key(place.label), area: key(place.area), shop: false }))
   for (const { name, kind, px, pz, edge } of signs) {
     // Stand outside the same wall that carries the sign, facing the window.
     const x = px - edge.dz * 5,
@@ -59,6 +59,7 @@ export function directory(roads: Road[], signs: World['signs']) {
     entries.push({
       name: key(name),
       area: key(kind),
+      shop: true,
       place: {
         label: name,
         x,
@@ -67,8 +68,7 @@ export function directory(roads: Road[], signs: World['signs']) {
         pitch: 12,
         // Only look up a branch's street if it actually appears in the results.
         get area() {
-          streetAt ??= streetLookup(roads)
-          street ??= streetAt(x, z)
+          street ??= streetAt ? streetAt(x, z) : nearestStreet(roads, x, z)
           return street
         },
       },
@@ -78,18 +78,20 @@ export function directory(roads: Road[], signs: World['signs']) {
   return (query: string, x: number, z: number) => {
     const q = key(query)
     if (!q) return []
-    const matches: { place: Destination; rank: number; distance: number }[] = []
-    const add = (place: Destination, name: string) => {
+    const matches: { place: Destination; rank: number; distance: number; shop: boolean }[] = []
+    const add = (place: Destination, name: string, shop = false) => {
       const rank = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : 3
-      matches.push({ place, rank, distance: Math.hypot(place.x - x, place.z - z) })
+      matches.push({ place, rank, distance: Math.hypot(place.x - x, place.z - z), shop })
     }
-    for (const { place, name, area } of entries) if (name.includes(q) || area.includes(q)) add(place, name)
+    for (const { place, name, area, shop } of entries) {
+      if (name.includes(q) || area.includes(q)) add(place, name, shop)
+    }
     for (const { label, name, lines } of names) {
       if (name.includes(q)) add({ label, area: 'Nearest block', ...block(lines, x, z), pitch: 3 }, name)
     }
-    return matches
-      .sort((a, b) => a.rank - b.rank || a.distance - b.distance)
-      .slice(0, 30)
-      .map((m) => m.place)
+    const page = matches.sort((a, b) => a.rank - b.rank || a.distance - b.distance).slice(0, 30)
+    // A few direct lookups cost less than building the index for a pasted name.
+    if (!streetAt && page.filter((m) => m.shop).length >= 12) streetAt = streetLookup(roads)
+    return page.map((m) => m.place)
   }
 }
