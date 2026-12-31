@@ -26,7 +26,8 @@ type Sign = {
   end: number
 }
 const clamp = T.MathUtils.clamp
-const grid = (x: number, z: number) => Math.floor(x / 32) * 4096 + Math.floor(z / 32)
+const cell = (v: number) => Math.floor(v / 32)
+const grid = (i: number, j: number) => i * 4096 + j
 
 function custom(x: number, z: number, name: string) {
   if (Math.hypot(x + 1023.8, z - 741.1) < 2 && /ripley/i.test(name)) return true
@@ -45,7 +46,10 @@ function custom(x: number, z: number, name: string) {
 // The survey is a series of roof contours. Match each recorded entrance to a
 // long exterior wall, then divide its available display space between tenants.
 export function shopFronts(city: City, shops: Business[]) {
+  const maxDistance = 7
   const edges = new Map<number, Edge[]>()
+  // Only cells containing an entrance will ever query the wall index.
+  for (const [x, z] of shops) edges.set(grid(cell(x), cell(z)), [])
   for (const [height, p] of city.buildings) {
     if (height < 6.4) continue
     const { area } = extent(p)
@@ -58,23 +62,23 @@ export function shopFronts(city: City, shops: Business[]) {
         dz = p[b + 1] - z
       const len = Math.hypot(dx, dz)
       if (len < 3.8) continue
-      const e = {
-        x,
-        z,
-        dx: dx / len,
-        dz: dz / len,
-        len,
-        top: Math.min(4.6, height * 0.49),
-        ring: p,
-        edge: j,
-      }
-      for (let X = Math.min(x, p[b]) - 8; X <= Math.max(x, p[b]) + 40; X += 32) {
-        for (let Z = Math.min(z, p[b + 1]) - 8; Z <= Math.max(z, p[b + 1]) + 40; Z += 32) {
-          const k = grid(X, Z)
-          let bin = edges.get(k)
-          if (!bin) {
-            bin = []
-            edges.set(k, bin)
+      const right = cell(Math.max(x, p[b]) + maxDistance)
+      const bottom = cell(Math.max(z, p[b + 1]) + maxDistance)
+      // Share one edge across occupied cells so all its tenants compete for the same bays.
+      let e: Edge | undefined
+      for (let X = cell(Math.min(x, p[b]) - maxDistance); X <= right; X++) {
+        for (let Z = cell(Math.min(z, p[b + 1]) - maxDistance); Z <= bottom; Z++) {
+          const bin = edges.get(grid(X, Z))
+          if (!bin) continue
+          e ??= {
+            x,
+            z,
+            dx: dx / len,
+            dz: dz / len,
+            len,
+            top: Math.min(4.6, height * 0.49),
+            ring: p,
+            edge: j,
           }
           bin.push(e)
         }
@@ -86,8 +90,8 @@ export function shopFronts(city: City, shops: Business[]) {
     if (custom(x, z, name)) continue
     let best: Edge | undefined,
       u = 0,
-      dist = 7
-    for (const e of edges.get(grid(x, z)) ?? []) {
+      dist = maxDistance
+    for (const e of edges.get(grid(cell(x), cell(z))) ?? []) {
       const t = clamp((x - e.x) * e.dx + (z - e.z) * e.dz, 1.8, e.len - 1.8)
       const d = Math.hypot(x - e.x - t * e.dx, z - e.z - t * e.dz)
       if (d < dist) {

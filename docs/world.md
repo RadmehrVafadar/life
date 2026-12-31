@@ -23,6 +23,7 @@ The map draws directly from these same layers and can open the corresponding pos
 
 The business file has 2,412 operating names matched to public addresses.
 Each name competes for space on a nearby exterior wall.
+The wall index covers only cells containing a business and shares each wall across cells within the seven-metre search radius.
 The renderer discards ambiguous matches and duplicates and defers to hand-built shopfronts at selected addresses.
 The current match assigns 2,208 signs, with a separate shop window for each occupied bay.
 Unassigned gaps and walls use masonry, transoms and entrance glazing.
