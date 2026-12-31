@@ -58,7 +58,9 @@ Use the crosshair to centre on yourself and the four corners to see the whole su
 Search by place, street or shop name and select a result, or press Enter to preview the first match.
 The list shows direct distances.
 Street results use a nearby block.
-Shop results list a nearby street.
+Shop results list the nearest named street.
+Short lists use direct lookups. A page with at least twelve shop results builds a street index that subsequent searches reuse.
+When no eligible street is within 64 metres, the label uses the full survey to keep distant matches accurate.
 When you visit a shop the camera faces its sign.
 You can also tap a street, label or marker to preview a landing.
 The pin marks the nearest available spot found by the walking collision checks.

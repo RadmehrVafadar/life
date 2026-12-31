@@ -129,11 +129,16 @@ export const places = [
   { label: 'St. Lawrence Market', area: 'Front Street East', x: 110, z: -59, yaw: 159, pitch: 14 },
   { label: 'Harbourfront', area: 'Simcoe WaveDeck', x: -912.5, z: 1095.3, yaw: 195, pitch: -4 },
 ]
-export function nearestStreet(roads: Road[], x: number, z: number) {
-  let distance = Infinity,
-    label = 'Downtown Toronto'
-  for (const [name, kind, , r] of roads) {
-    if (!name || kind === 'lane' || kind === 'path' || kind === 'rail') continue
+
+function namedStreet([name, kind]: Road) {
+  return name && kind !== 'lane' && kind !== 'path' && kind !== 'rail'
+}
+
+function streetWithin(roads: Road[], x: number, z: number, distance: number) {
+  let label: string | undefined
+  for (const road of roads) {
+    if (!namedStreet(road)) continue
+    const [name, , , r] = road
     for (let i = 2; i < r.length; i += 2) {
       const d = distanceToSegment(x, z, r[i - 2], r[i - 1], r[i], r[i + 1])
       if (d < distance) {
@@ -143,4 +148,33 @@ export function nearestStreet(roads: Road[], x: number, z: number) {
     }
   }
   return label
+}
+
+export function nearestStreet(roads: Road[], x: number, z: number) {
+  return streetWithin(roads, x, z, Infinity) ?? 'Downtown Toronto'
+}
+
+// Index once for a directory, where a single keystroke can request 30 street labels.
+// Padding each road by one cell includes every candidate closer than that cell's width.
+// Append in survey order so a tie at a junction still picks the first road.
+export function streetLookup(roads: Road[]) {
+  const size = 64
+  const cell = (v: number) => Math.floor(v / size)
+  const bins = new Map<number, Road[]>()
+  for (const road of roads) {
+    if (!namedStreet(road)) continue
+    const { left, right, top, bottom } = extent(road[3])
+    for (let i = cell(left) - 1; i <= cell(right) + 1; i++) {
+      for (let j = cell(top) - 1; j <= cell(bottom) + 1; j++) {
+        const id = i + 4096 * j
+        const list = bins.get(id)
+        if (list) list.push(road)
+        else bins.set(id, [road])
+      }
+    }
+  }
+  return (x: number, z: number) => {
+    const local = bins.get(cell(x) + 4096 * cell(z))
+    return (local && streetWithin(local, x, z, size)) ?? nearestStreet(roads, x, z)
+  }
 }
